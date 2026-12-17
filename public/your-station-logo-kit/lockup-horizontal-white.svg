@@ -1,0 +1,11 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 760 256" width="760" height="256">
+  <title>your station — Horizontal Lockup (White)</title>
+  <g transform="translate(16, 16) scale(0.875)">
+    <path fill="#FFFFFF" d="M 44 212 L 100 44 H 120 L 72 212 Z"/>
+    <path fill="#FFFFFF" d="M 212 212 L 156 44 H 136 L 184 212 Z"/>
+    <path fill="#FFFFFF" d="M 96 76 H 160 V 92 H 96 Z"/>
+    <path fill="#FFFFFF" d="M 78 122 H 178 V 140 H 78 Z"/>
+    <path fill="#FFFFFF" d="M 58 172 H 198 V 192 H 58 Z"/>
+  </g>
+  <text x="276" y="150" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Helvetica, Arial, sans-serif" font-size="72" font-weight="700" letter-spacing="-2.2" fill="#FFFFFF">your station</text>
+</svg>
