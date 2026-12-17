@@ -14,91 +14,7 @@ export type Title = {
   poster: string;
 };
 
-export const titles: Title[] = [
-  {
-    slug: "dune-part-two",
-    title: "Dune: Part Two",
-    category: "FILM",
-    year: 2024,
-    rating: 8.6,
-    platform: "Max",
-    access: "Langganan",
-    synopsis:
-      "Paul Atreides bersatu dengan Chani dan bangsa Fremen di gurun Arrakis demi membalas pengkhianatan yang menghancurkan keluarganya.",
-    poster: "/posters/dune-part-two.jpg",
-  },
-  {
-    slug: "oppenheimer",
-    title: "Oppenheimer",
-    category: "FILM",
-    year: 2023,
-    rating: 8.4,
-    platform: "Prime Video",
-    access: "Langganan",
-    synopsis:
-      "Kisah J. Robert Oppenheimer, ilmuwan di balik bom atom pertama, dan beban moral yang menghantui sepanjang hidupnya.",
-    poster: "/posters/oppenheimer.jpg",
-  },
-  {
-    slug: "the-batman",
-    title: "The Batman",
-    category: "FILM",
-    year: 2022,
-    rating: 7.8,
-    platform: "Netflix",
-    access: "Langganan",
-    synopsis:
-      "Bruce Wayne menelusuri jejak pembunuhan berantai yang membuka tabir korupsi di kota Gotham.",
-    poster: "/posters/the-batman.jpg",
-  },
-  {
-    slug: "kkn-di-desa-penari",
-    title: "KKN di Desa Penari",
-    category: "FILM",
-    year: 2022,
-    rating: 7.1,
-    platform: "Vidio",
-    access: "Gratis",
-    synopsis:
-      "Enam mahasiswa menjalani KKN di desa terpencil dan terjebak dalam teror mistis yang tak mereka pahami.",
-    poster: "/posters/kkn-di-desa-penari.jpg",
-  },
-  {
-    slug: "interstellar",
-    title: "Interstellar",
-    category: "FILM",
-    year: 2014,
-    rating: 8.7,
-    platform: "Netflix",
-    access: "Langganan",
-    synopsis:
-      "Sekelompok penjelajah melintasi lubang cacing demi mencari rumah baru bagi umat manusia.",
-    poster: "/posters/interstellar.jpg",
-  },
-  {
-    slug: "the-raid-redemption",
-    title: "The Raid: Redemption",
-    category: "FILM",
-    year: 2011,
-    rating: 7.6,
-    platform: "Vidio",
-    access: "Gratis",
-    synopsis:
-      "Satu tim polisi terjebak di gedung yang dikuasai geng bersenjata dan harus bertahan hidup.",
-    poster: "/posters/the-raid-redemption.jpg",
-  },
-  {
-    slug: "blade-runner-2049",
-    title: "Blade Runner 2049",
-    category: "FILM",
-    year: 2017,
-    rating: 8.0,
-    platform: "Apple TV",
-    access: "Langganan",
-    synopsis:
-      "Seorang blade runner mengungkap rahasia lama yang berpotensi mengguncang sisa peradaban.",
-    poster: "/posters/blade-runner-2049.jpg",
-  },
+export const seedTitles: Title[] = [
   {
     slug: "stranger-things",
     title: "Stranger Things",
@@ -277,45 +193,6 @@ export type HeroSlide = {
   image: string;
 };
 
-const bySlug = new Map(titles.map((item) => [item.slug, item]));
-
-export function findTitle(slug: string): Title {
-  const item = bySlug.get(slug);
-  if (!item) throw new Error(`Judul tidak ditemukan: ${slug}`);
-  return item;
-}
-
 export function titlesByCategory(category: Category): Title[] {
-  return titles.filter((item) => item.category === category);
+  return seedTitles.filter((item) => item.category === category);
 }
-
-const heroSlugs = ["frieren", "dune-part-two", "the-last-of-us", "solo-leveling"];
-
-export const heroSlides: HeroSlide[] = heroSlugs.map((slug) => {
-  const item = findTitle(slug);
-  return {
-    slug: item.slug,
-    badge: `${item.category} • ${item.year} • ★ ${item.rating.toFixed(1)}`,
-    title: item.title,
-    synopsis: item.synopsis,
-    image: item.poster,
-  };
-});
-
-const rankedSlugs = [
-  "frieren",
-  "dune-part-two",
-  "solo-leveling",
-  "the-last-of-us",
-  "jujutsu-kaisen",
-];
-
-export const rankedTitles: Title[] = rankedSlugs.map(findTitle);
-
-const spotlightSlugs = ["frieren", "dune-part-two", "the-last-of-us"];
-
-export const spotlightTitles: Title[] = spotlightSlugs.map(findTitle);
-
-export const filmShelf = titlesByCategory("FILM");
-export const seriesShelf = titlesByCategory("SERIES");
-export const animeShelf = titlesByCategory("ANIME");

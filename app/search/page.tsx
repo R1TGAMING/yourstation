@@ -1,9 +1,7 @@
 import { Suspense } from "react";
 import type { Metadata } from "next";
-import { titles } from "@/lib/catalog";
-import { filterTitles, parseCategory } from "@/lib/search";
-import { PosterCard } from "@/components/poster-card";
-import { SearchFilters } from "@/components/search-filters";
+import { parseCategory } from "@/lib/search";
+import { SearchResultsView } from "@/components/search-results";
 
 export const metadata: Metadata = {
   title: "Hasil Pencarian — YourStation",
@@ -18,39 +16,7 @@ async function SearchResults({ searchParams }: { searchParams: SearchParams }) {
   const rawQuery = params.q;
   const query = Array.isArray(rawQuery) ? (rawQuery[0] ?? "") : (rawQuery ?? "");
   const category = parseCategory(params.kategori);
-  const results = filterTitles(titles, query, category);
-
-  return (
-    <div className="flex flex-col gap-section">
-      <div className="flex flex-col gap-gutter-md">
-        <h1 className="font-headline text-headline-lg text-on-surface">
-          {query.trim() ? `Hasil untuk “${query.trim()}”` : "Jelajahi Semua Koleksi"}
-        </h1>
-        <p className="font-body text-body-sm text-on-surface-muted">
-          {results.length} tayangan
-          {category !== "ALL" ? ` • kategori ${category}` : ""}
-        </p>
-        <SearchFilters initialQuery={query} initialCategory={category} />
-      </div>
-
-      {results.length > 0 ? (
-        <div className="grid grid-cols-2 items-stretch gap-gutter-lg sm:grid-cols-4 lg:grid-cols-7">
-          {results.map((item) => (
-            <PosterCard key={item.slug} item={item} />
-          ))}
-        </div>
-      ) : (
-        <div className="rounded-lg border border-border-subtle bg-surface-elevated px-gutter-lg py-16 text-center">
-          <p className="font-headline text-headline-md text-on-surface">
-            Tidak ada tayangan ditemukan
-          </p>
-          <p className="mt-gutter-sm font-body text-body-sm text-on-surface-muted">
-            Coba kata kunci lain atau ubah filter kategori.
-          </p>
-        </div>
-      )}
-    </div>
-  );
+  return <SearchResultsView query={query} category={category} />;
 }
 
 export default function SearchPage({ searchParams }: PageProps<"/search">) {

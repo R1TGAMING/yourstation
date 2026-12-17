@@ -11,10 +11,9 @@ YourStation menyatukan katalog dari berbagai layanan streaming dalam satu antarm
 ## Fitur
 
 - **Landing page OTT** dengan hero spotlight interaktif, rak peringkat "Populer Minggu Ini", dan rak terpisah untuk Film, Series, dan Anime.
-- **Pencarian global** di `/search` yang mencakup judul, kategori, platform, dan sinopsis.
-- **Filter kategori** (`Semua`, `Film`, `Series`, `Anime`) di halaman pencarian dan grid koleksi.
-- **Pencarian langsung** dengan debounce 300 ms dan pintasan keyboard `/` untuk fokus ke kolom pencarian.
-- **Katalog seed lokal** berisi 21 judul (7 film, 7 series, 7 anime) dengan poster yang disimpan di `public/posters/`.
+- **Film live dari API**: beranda dan `/search` mengambil daftar film langsung dari `GET /api/film`, sedangkan pencarian kata kunci memakai `GET /api/film/search` (scraper halaman `/search` LK21 dengan paginasi).
+- **Pencarian global** di `/search` dengan debounce 300 ms dan pintasan keyboard `/`.
+- **Seed Series & Anime** dari `lib/catalog.ts` dengan poster lokal di `public/posters/` sampai provider Series/Anime tersedia.
 - **Sorotan editorial** dan deretan rilis terbaru di halaman utama.
 - **Responsif** dari layar ponsel hingga desktop, dengan navigasi sticky dan badge kategori yang kontras.
 - **Aksesibel**: struktur landmark, label ARIA, status tombol filter, dan navigasi keyboard.
@@ -27,7 +26,7 @@ YourStation menyatukan katalog dari berbagai layanan streaming dalam satu antarm
 | UI | [React 19](https://react.dev), TypeScript |
 | Styling | [Tailwind CSS 4](https://tailwindcss.com) |
 | Font | Plus Jakarta Sans, Inter, JetBrains Mono via `next/font` |
-| Data | Katalog seed statis di `lib/catalog.ts` |
+| Data | Film live dari `GET /api/film` (scraper LK21), seed Series/Anime di `lib/catalog.ts` |
 
 ## Prasyarat
 
@@ -65,10 +64,16 @@ npm run start
 
 | Rute | Keterangan |
 | --- | --- |
-| `/` | Landing page: hero, rak populer, rak kategori, sorotan, dan grid koleksi |
-| `/search` | Halaman pencarian dan hasil filter |
-| `/search?q=frieren` | Pencarian berdasarkan kata kunci |
+| `/` | Landing page: hero, rak populer, rak film live, rak seed Series/Anime, sorotan, dan grid koleksi |
+| `/search` | Halaman pencarian film live + seed Series/Anime |
+| `/search?q=frieren` | Pencarian film ke `GET /api/film/search?q=frieren` |
 | `/search?kategori=FILM` | Filter berdasarkan kategori (`FILM`, `SERIES`, `ANIME`) |
+| `GET /api/film` | Daftar film gabungan dari featured, populer, dan rekomendasi |
+| `GET /api/film/search?q=avengers&page=1` | Pencarian film live via halaman `/search` LK21; `meta` berisi `page` dan `totalPages` |
+| `GET /api/film/featured` | Film dari bagian "Film Terbaru" |
+| `GET /api/film/popular` | Film dari bagian "TOP BULAN INI" |
+| `GET /api/film/recommended` | Film dari endpoint rekomendasi provider |
+| `GET /api/provider` | Konfigurasi provider aktif |
 
 ## Struktur Proyek
 
@@ -76,11 +81,16 @@ npm run start
 yourstation/
 ├── app/
 │   ├── layout.tsx              # Root layout: font, metadata, header, footer
-│   ├── page.tsx                # Landing page
+│   ├── page.tsx                # Entry landing page -> HomeContent
 │   ├── icon.svg                # Favicon
 │   ├── globals.css             # Token tema Tailwind (@theme)
-│   └── search/page.tsx         # Halaman pencarian
+│   ├── api/
+│   │   ├── film/               # GET /api/film + featured/popular/recommended
+│   │   └── provider/route.ts   # GET /api/provider
+│   └── search/page.tsx         # Halaman pencarian (delegasi ke SearchResultsView)
 ├── components/
+│   ├── home-content.tsx        # Fetch film API + susun section beranda
+│   ├── search-results.tsx      # Fetch film API + hasil filter pencarian
 │   ├── site-header.tsx         # Navigasi sticky + kolom pencarian
 │   ├── site-footer.tsx
 │   ├── hero-spotlight.tsx      # Carousel sorotan utama
@@ -94,44 +104,36 @@ yourstation/
 │   ├── spotlight-card.tsx
 │   ├── category-link.tsx
 │   └── icons.tsx               # Ikon SVG inline
+├── hooks/
+│   └── use-films.ts            # State loading/ready/error untuk fetch /api/film
 ├── lib/
-│   ├── catalog.ts              # Tipe data dan katalog seed
+│   ├── catalog.ts              # Tipe UI + seed Series/Anime
+│   ├── film.ts                 # Tipe Film, fetch API, mapper Film -> Title
+│   ├── api-response.ts         # Envelope respons API + handler route film
+│   ├── provider.ts             # Registry provider aktif
+│   ├── lk21.ts                 # Adapter film per provider
+│   ├── scraper.ts              # Utilitas scraping HTML provider
 │   ├── search.ts               # Logika filter dan URL pencarian
 │   └── ui.ts                   # Helper tampilan kategori/platform
-├── public/posters/             # Poster judul (21 file)
+├── public/posters/             # Poster seed Series/Anime
 └── docs/
     ├── PRD.md                  # Product Requirements Document
     └── DESIGN.md
 ```
 
-## Menambah Judul
+## Sumber Data
 
-Katalog dikelola sebagai data statis di `lib/catalog.ts`.
-
-1. Simpan poster ke `public/posters/<slug>.jpg` (rasio 2:3).
-2. Tambahkan objek `Title` baru ke array `titles`:
-
-```ts
-{
-  slug: "judul-baru",
-  title: "Judul Baru",
-  category: "FILM", // "FILM" | "SERIES" | "ANIME"
-  year: 2026,
-  rating: 8.1,
-  platform: "Netflix",
-  access: "Langganan", // "Gratis" | "Langganan"
-  synopsis: "Ringkasan singkat tayangan.",
-  poster: "/posters/judul-baru.jpg",
-}
-```
-
-3. Rak Film/Series/Anime terisi otomatis berdasarkan `category`. Untuk menampilkan judul di hero, peringkat, atau sorotan, tambahkan `slug`-nya ke `heroSlugs`, `rankedSlugs`, atau `spotlightSlugs`.
+- **Film** diambil real-time dari `/api/film` oleh `HomeContent` dan `SearchResultsView` lewat hook `useFilms`. Data mentah `Film` dipetakan ke `Title` oleh `filmToTitle` di `lib/film.ts`.
+- **Pencarian film** memanggil `/api/film/search?q=...&page=...`; server membaca konfigurasi endpoint pencarian dari halaman `https://tv13.lk21official.cc/search` (`data-search_url` dan `data-thumbnail_url`), lalu meminta JSON pencarian dengan `Referer` halaman tersebut.
+- **Series & Anime** masih memakai seed statis di `lib/catalog.ts`. Untuk menambah judul seed, simpan poster di `public/posters/<slug>.jpg`, lalu tambahkan objek `Title` ke `seedTitles`.
+- **Provider film** dikonfigurasi di `lib/provider.ts`; host gambar poster remote diizinkan lewat `images.remotePatterns` di `next.config.ts`.
 
 ## Status Proyek
 
-Versi saat ini adalah **frontend MVP** dengan katalog seed lokal. Beberapa kemampuan yang direncanakan di [docs/PRD.md](docs/PRD.md) belum diimplementasikan:
+Versi saat ini menghubungkan **Film live** dari `/api/film` ke frontend. Beberapa kemampuan di [docs/PRD.md](docs/PRD.md) belum diimplementasikan:
 
 - Backend Golang, SQLite FTS5, dan CLI sync (`make sync`).
+- Provider Series & Anime (UI masih memakai seed lokal).
 - Halaman detail judul (`/title/[slug]`) dengan multi-link platform.
 - Halaman kategori terpisah (`/film`, `/series`, `/anime`) dengan paginasi.
 
