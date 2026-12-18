@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useRef, useState, type PointerEvent } from "react";
 import Image from "next/image";
 import Link from "next/link";
 import type { HeroSlide } from "@/lib/catalog";
@@ -12,10 +12,63 @@ type HeroSpotlightProps = {
 
 export function HeroSpotlight({ slides }: HeroSpotlightProps) {
   const [activeIndex, setActiveIndex] = useState(0);
+  const [isPointerDown, setIsPointerDown] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(false);
+  const [slideDirection, setSlideDirection] = useState<"left" | "right">("left");
+  const pointerStart = useRef<{ x: number; y: number } | null>(null);
   const slide = slides[activeIndex];
 
+  useEffect(() => {
+    const media = window.matchMedia("(prefers-reduced-motion: reduce)");
+    const update = () => setReducedMotion(media.matches);
+    update();
+    media.addEventListener("change", update);
+    return () => media.removeEventListener("change", update);
+  }, []);
+
+  useEffect(() => {
+    if (slides.length < 2 || isPointerDown) return;
+    const timer = window.setInterval(() => {
+      setSlideDirection("left");
+      setActiveIndex((index) => (index + 1) % slides.length);
+    }, 5000);
+    return () => window.clearInterval(timer);
+  }, [slides.length, isPointerDown]);
+
+  if (!slide) return null;
+
+  const handlePointerDown = (event: PointerEvent<HTMLElement>) => {
+    if ((event.target as HTMLElement).closest("button, a")) return;
+    pointerStart.current = { x: event.clientX, y: event.clientY };
+    setIsPointerDown(true);
+    event.currentTarget.setPointerCapture(event.pointerId);
+  };
+
+  const handlePointerUp = (event: PointerEvent<HTMLElement>) => {
+    const start = pointerStart.current;
+    pointerStart.current = null;
+    setIsPointerDown(false);
+    if (!start || slides.length < 2) return;
+    const deltaX = event.clientX - start.x;
+    const deltaY = event.clientY - start.y;
+    if (Math.abs(deltaX) < 50 || Math.abs(deltaX) <= Math.abs(deltaY)) return;
+    setSlideDirection(deltaX < 0 ? "left" : "right");
+    setActiveIndex((index) => (index + (deltaX < 0 ? 1 : -1) + slides.length) % slides.length);
+  };
+
+  const handlePointerCancel = () => {
+    pointerStart.current = null;
+    setIsPointerDown(false);
+  };
+
   return (
-    <section aria-label="Sorotan Utama" className="relative h-[520px] w-full overflow-hidden border-b border-border-subtle bg-surface">
+    <section
+      aria-label="Sorotan Utama"
+      onPointerDown={handlePointerDown}
+      onPointerUp={handlePointerUp}
+      onPointerCancel={handlePointerCancel}
+      className="relative h-[520px] w-full touch-pan-y overflow-hidden border-b border-border-subtle bg-surface"
+    >
       <Image
         key={slide.slug}
         src={slide.image}
@@ -23,7 +76,7 @@ export function HeroSpotlight({ slides }: HeroSpotlightProps) {
         fill
         priority
         sizes="100vw"
-        className="object-cover object-center"
+        className={`object-cover object-center ${reducedMotion ? "" : `hero-slide-enter-${slideDirection}`}`}
       />
       <div className="absolute inset-0 bg-linear-to-r from-surface via-surface/85 to-transparent" />
       <div className="absolute inset-0 bg-linear-to-t from-surface via-surface/35 to-transparent" />
@@ -49,12 +102,6 @@ export function HeroSpotlight({ slides }: HeroSpotlightProps) {
             >
               <PlayIcon className="h-4 w-4" />
               Tonton Sekarang
-            </Link>
-            <Link
-              href={`/title/${slide.slug}`}
-              className="inline-flex items-center justify-center gap-gutter-sm rounded-[8px] border border-border-subtle bg-surface-elevated/90 px-5 py-2.5 font-label text-label-lg text-on-surface backdrop-blur-sm transition-colors duration-150 ease-out hover:border-border-strong hover:bg-surface-hover"
-            >
-              Detail Tayangan
             </Link>
           </div>
 
