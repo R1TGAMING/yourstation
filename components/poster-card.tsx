@@ -35,12 +35,12 @@ export function PosterCard({ item }: PosterCardProps) {
 
   return (
     <article className="group">
-      {item.category === "FILM" ? (
+      {item.category === "ANIME" ? (
+        body
+      ) : (
         <Link href={`/title/${item.slug}`} className="block focus-visible:outline-none">
           {body}
         </Link>
-      ) : (
-        body
       )}
     </article>
   );

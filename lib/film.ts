@@ -1,18 +1,25 @@
 import type { HeroSlide, Title } from "@/lib/catalog";
+import {
+  fetchMediaList,
+  mediaToTitle,
+  searchMedia,
+  type MediaItem,
+} from "@/lib/media";
 
-export type Film = {
+export type Film = MediaItem;
+
+export type { ApiMeta, ApiResponse } from "@/lib/media";
+
+export type Episode = {
+  season: number;
+  number: number;
   title: string;
   slug: string;
   url: string;
-  poster: string;
-  rating: number | null;
-  year: number | null;
-  quality: string;
-  duration: string;
-  genres: string[];
 };
 
 export type FilmDetail = Film & {
+  kind: "FILM" | "SERIES";
   synopsis: string;
   country: string;
   directors: string[];
@@ -20,27 +27,11 @@ export type FilmDetail = Film & {
   votes: number | null;
   releaseDate: string;
   ratingAge: string;
-};
-
-export type ApiMeta = {
-  page: number;
-  totalPages: number;
-};
-
-export type ApiResponse<T> = {
-  status: number;
-  message: string;
-  data: T;
-  meta?: ApiMeta;
+  episodes: Episode[];
 };
 
 export async function fetchFilms(): Promise<Film[]> {
-  const response = await fetch("/api/film");
-  const payload = (await response.json()) as ApiResponse<Film[]>;
-  if (!response.ok) {
-    throw new Error(payload.message || "Gagal mengambil daftar film");
-  }
-  return payload.data;
+  return fetchMediaList("/api/film", "Gagal mengambil daftar film");
 }
 
 export async function searchFilms(
@@ -48,35 +39,18 @@ export async function searchFilms(
   page = 1,
   signal?: AbortSignal,
 ): Promise<{ films: Film[]; page: number; totalPages: number }> {
-  const params = new URLSearchParams({ q: query, page: String(page) });
-  const response = await fetch(`/api/film/search?${params}`, { signal });
-  const payload = (await response.json()) as ApiResponse<Film[]>;
-  if (!response.ok) {
-    throw new Error(payload.message || "Gagal mencari film");
-  }
-  return {
-    films: payload.data,
-    page: payload.meta?.page ?? page,
-    totalPages: payload.meta?.totalPages ?? 1,
-  };
+  const result = await searchMedia(
+    "/api/film/search",
+    query,
+    page,
+    signal,
+    "Gagal mencari film",
+  );
+  return { films: result.items, page: result.page, totalPages: result.totalPages };
 }
 
 export function filmToTitle(film: Film): Title {
-  const meta = [film.genres.join(", "), film.quality, film.duration]
-    .filter(Boolean)
-    .join(" • ");
-
-  return {
-    slug: film.slug,
-    title: film.title,
-    category: "FILM",
-    year: film.year ?? 0,
-    rating: film.rating ?? 0,
-    platform: "LK21",
-    access: "Gratis",
-    synopsis: meta || "Film pilihan dari LK21.",
-    poster: film.poster,
-  };
+  return mediaToTitle(film, "FILM", "Film pilihan dari LK21.");
 }
 
 export function buildHeroSlides(films: Title[]): HeroSlide[] {

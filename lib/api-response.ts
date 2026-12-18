@@ -30,3 +30,5 @@ export function filmRouteHandler(
     }
   };
 }
+
+export const catalogRouteHandler = filmRouteHandler;

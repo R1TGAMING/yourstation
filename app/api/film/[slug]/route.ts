@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { apiResponse } from "@/lib/api-response";
-import { scrapeFilmDetailBySlug } from "@/lib/lk21";
+import { scrapeDetailBySlug } from "@/lib/lk21";
 import { ProviderHttpError } from "@/lib/scraper";
 
 const SLUG_PATTERN = /^[a-z0-9-]+$/;
@@ -16,7 +16,7 @@ export async function GET(
   }
 
   try {
-    const detail = await scrapeFilmDetailBySlug(slug);
+    const detail = await scrapeDetailBySlug(slug);
     return apiResponse(200, "Berhasil mengambil detail film", detail);
   } catch (error) {
     if (error instanceof ProviderHttpError && error.status === 404) {

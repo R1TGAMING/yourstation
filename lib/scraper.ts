@@ -1,5 +1,5 @@
 import { load } from "cheerio";
-import type { Film, FilmDetail } from "@/lib/film";
+import type { Episode, Film, FilmDetail } from "@/lib/film";
 
 export class ProviderHttpError extends Error {
   status: number;
@@ -73,9 +73,17 @@ function parseTitles(html: string, baseUrl: string): Film[] {
       .map((genre) => genre.trim())
       .filter(Boolean);
 
+    const pathSlug = url.pathname.replace(/^\/|\/$/g, "");
+    const pageSlug = url.searchParams.get("page")?.replace(/^\/+|\/+$/g, "");
+    // Skip /nontondrama links with an empty page param: they share one
+    // href and would all collide on the slug "nontondrama".
+    if (pathSlug === "nontondrama" && !pageSlug) return;
+    const slug = pathSlug === "nontondrama" ? pageSlug ?? "" : pathSlug;
+    if (!slug) return;
+
     items.push({
       title,
-      slug: url.pathname.replace(/^\/|\/$/g, ""),
+      slug,
       url: url.href,
       poster,
       rating: toNumber(item.find(".rating").text()),
@@ -87,6 +95,15 @@ function parseTitles(html: string, baseUrl: string): Film[] {
   });
 
   return items;
+}
+
+export async function scrapeListing(
+  providerUrl: string,
+  path: string,
+): Promise<Film[]> {
+  const pageUrl = new URL(path, providerUrl).href;
+  const html = await fetchHtml(pageUrl);
+  return parseTitles(html, pageUrl);
 }
 
 export async function scrapeSection(
@@ -116,8 +133,13 @@ function filterFields(html: string): URLSearchParams {
   return fields;
 }
 
-export async function scrapeRecommendation(providerUrl: string): Promise<Film[]> {
+export async function scrapeRecommendation(
+  providerUrl: string,
+  rtype?: string,
+): Promise<Film[]> {
   const pageHtml = await fetchHtml(providerUrl);
+  const fields = filterFields(pageHtml);
+  if (rtype) fields.set("rtype", rtype);
   const ajaxUrl = new URL("/ajax/filter-recommendation", providerUrl);
   const response = await fetch(ajaxUrl, {
     method: "POST",
@@ -126,7 +148,7 @@ export async function scrapeRecommendation(providerUrl: string): Promise<Film[]>
       "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
       "X-Requested-With": "XMLHttpRequest",
     },
-    body: filterFields(pageHtml),
+    body: fields,
     cache: "no-store",
     signal: AbortSignal.timeout(REQUEST_TIMEOUT),
   });
@@ -137,6 +159,7 @@ export async function scrapeRecommendation(providerUrl: string): Promise<Film[]>
 }
 
 type SearchPayloadItem = {
+  type?: unknown;
   title?: unknown;
   slug?: unknown;
   poster?: unknown;
@@ -170,6 +193,7 @@ export async function scrapeSearch(
   searchPageUrl: string,
   query: string,
   page = 1,
+  typeFilter?: string,
 ): Promise<{ films: Film[]; page: number; totalPages: number }> {
   const trimmed = query.trim();
   if (!trimmed) return { films: [], page: 1, totalPages: 0 };
@@ -215,6 +239,7 @@ export async function scrapeSearch(
   const base = thumbnailBase || origin;
 
   const films: Film[] = items.flatMap((item) => {
+    if (typeFilter && text(item.type) !== typeFilter) return [];
     const rawTitle = text(item.title);
     const slug = text(item.slug);
     if (!rawTitle || !slug) return [];
@@ -249,6 +274,9 @@ export async function scrapeSearch(
     ];
   });
 
+  // Provider totalPages counts mixed movie+series results, so a filtered
+  // series page can be empty near the end. Computing the true series page
+  // count would require crawling every provider page; keep the contract.
   const totalPages = Math.max(
     1,
     Number(payload.totalPages ?? payload.total_pages ?? 1) || 1,
@@ -277,12 +305,17 @@ function parseLdMovie(html: string): LdMovie {
     if (!raw) return;
     try {
       const parsed = JSON.parse(raw) as unknown;
-      const entries = Array.isArray(parsed) ? parsed : [parsed];
+      const root = parsed as { "@graph"?: unknown };
+      const entries = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(root["@graph"])
+          ? (root["@graph"] as unknown[])
+          : [parsed];
       const found = entries.find(
         (entry) =>
           typeof entry === "object" &&
           entry !== null &&
-          (entry as LdMovie)["@type"] === "Movie",
+          ["Movie", "TVSeries"].includes(String((entry as LdMovie)["@type"])),
       ) as LdMovie | undefined;
       if (found) movie = found;
     } catch {
@@ -290,6 +323,56 @@ function parseLdMovie(html: string): LdMovie {
     }
   });
   return movie;
+}
+
+type SeasonDatum = {
+  s?: unknown;
+  episode_no?: unknown;
+  title?: unknown;
+  slug?: unknown;
+};
+
+// Series pages embed every season's episodes as JSON in #season-data; there is
+// no AJAX call to reproduce, so parse that block and flatten seasons in order.
+function parseSeasonData(
+  $: ReturnType<typeof load>,
+  detailUrl: string,
+): Episode[] {
+  const raw = $("#season-data").text().trim();
+  if (!raw) return [];
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (typeof parsed !== "object" || parsed === null) return [];
+
+  const origin = new URL(detailUrl).origin;
+  return Object.entries(parsed as Record<string, unknown>).flatMap(
+    ([season, list]) => {
+      if (!Array.isArray(list)) return [];
+      return (list as SeasonDatum[]).flatMap((item) => {
+        const slug = typeof item.slug === "string" ? item.slug.trim() : "";
+        if (!slug) return [];
+        const seasonNo = toNullableNumber(item.s) ?? toNumber(season) ?? 0;
+        const number = toNullableNumber(item.episode_no) ?? 0;
+        return [
+          {
+            season: seasonNo,
+            number,
+            title:
+              typeof item.title === "string" && item.title.trim()
+                ? item.title.trim()
+                : `Episode ${number}`,
+            slug,
+            url: new URL(`/${slug.replace(/^\/+/, "")}`, origin).href,
+          },
+        ];
+      });
+    },
+  );
 }
 
 function detailLabelValue($: ReturnType<typeof load>, label: string): string {
@@ -319,10 +402,15 @@ export function parseFilmDetail(
     .map((_, element) => $(element).text().trim())
     .get()
     .filter(Boolean);
-  const ratingAge = infoSpans[0] ?? "";
+  // Series pages reuse .info-tag for [release date, region, status] instead of
+  // [age rating, quality, duration]; mapping them the film way yields garbage.
+  const isSeries =
+    $('meta[property="og:type"]').attr("content") === "series" ||
+    ld["@type"] === "TVSeries";
+  const ratingAge = isSeries ? "" : infoSpans[0] ?? "";
   const duration =
-    infoSpans.length > 1 ? infoSpans[infoSpans.length - 1] : "";
-  const quality = infoSpans.slice(1, -1).join(" ").trim();
+    isSeries || infoSpans.length < 2 ? "" : infoSpans[infoSpans.length - 1];
+  const quality = isSeries ? "" : infoSpans.slice(1, -1).join(" ").trim();
 
   const tags = $(".tag-list .tag a");
   const genres: string[] = [];
@@ -345,6 +433,8 @@ export function parseFilmDetail(
       .first()
       .text()
       .trim() || $(".meta-info .synopsis").text().trim();
+
+  const episodes = parseSeasonData($, detailUrl);
 
   const directors = $('.detail a[href^="/director/"]')
     .map((_, element) => $(element).text().trim())
@@ -388,6 +478,7 @@ export function parseFilmDetail(
   return {
     title,
     slug,
+    kind: isSeries ? "SERIES" : "FILM",
     url: detailUrl,
     poster,
     rating,
@@ -402,6 +493,7 @@ export function parseFilmDetail(
     votes,
     releaseDate: releaseRaw,
     ratingAge,
+    episodes,
   };
 }
 
