@@ -1,6 +1,11 @@
 import { provider } from "@/lib/provider";
 import type { Film } from "@/lib/film";
-import { scrapeRecommendation, scrapeSearch, scrapeSection } from "@/lib/scraper";
+import {
+  scrapeListing,
+  scrapeRecommendation,
+  scrapeSearch,
+  scrapeSection,
+} from "@/lib/scraper";
 
 const providerUrl = (): string => {
   const entry = provider.film[0];
@@ -11,6 +16,18 @@ const providerUrl = (): string => {
 const providerSearchUrl = (): string => {
   const entry = provider.film[0];
   if (!entry) throw new Error("Provider film belum dikonfigurasi");
+  return entry.searchUrl;
+};
+
+const providerSeriesUrl = (): string => {
+  const entry = provider.series[0];
+  if (!entry) throw new Error("Provider series belum dikonfigurasi");
+  return entry.url;
+};
+
+const providerSeriesSearchUrl = (): string => {
+  const entry = provider.series[0];
+  if (!entry) throw new Error("Provider series belum dikonfigurasi");
   return entry.searchUrl;
 };
 
@@ -31,6 +48,39 @@ export async function searchLk21Films(
   page: number,
 ): Promise<{ films: Film[]; page: number; totalPages: number }> {
   return scrapeSearch(providerSearchUrl(), query, page);
+}
+
+export async function scrapeFeaturedSeries(): Promise<Film[]> {
+  return scrapeListing(providerSeriesUrl(), "/latest-series");
+}
+
+export async function scrapePopularSeries(): Promise<Film[]> {
+  return scrapeListing(providerSeriesUrl(), "/top-series-today");
+}
+
+export async function scrapeRecommendedSeries(): Promise<Film[]> {
+  return scrapeRecommendation(providerSeriesUrl(), "series");
+}
+
+export async function searchLk21Series(
+  query: string,
+  page: number,
+): Promise<{ films: Film[]; page: number; totalPages: number }> {
+  return scrapeSearch(providerSeriesSearchUrl(), query, page, "series");
+}
+
+export async function scrapeSeries(): Promise<Film[]> {
+  const [featured, popular, recommended] = await Promise.all([
+    scrapeFeaturedSeries(),
+    scrapePopularSeries(),
+    scrapeRecommendedSeries(),
+  ]);
+  const seen = new Set<string>();
+  return [...featured, ...popular, ...recommended].filter((item) => {
+    if (seen.has(item.slug)) return false;
+    seen.add(item.slug);
+    return true;
+  });
 }
 
 export async function scrapeFilms(): Promise<Film[]> {

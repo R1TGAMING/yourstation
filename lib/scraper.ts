@@ -63,9 +63,14 @@ function parseTitles(html: string, baseUrl: string): Film[] {
       .map((genre) => genre.trim())
       .filter(Boolean);
 
+    const pathSlug = url.pathname.replace(/^\/|\/$/g, "");
+    const pageSlug = url.searchParams.get("page")?.replace(/^\/+|\/+$/g, "");
+    const slug =
+      pathSlug === "nontondrama" && pageSlug ? pageSlug : pathSlug;
+
     items.push({
       title,
-      slug: url.pathname.replace(/^\/|\/$/g, ""),
+      slug,
       url: url.href,
       poster,
       rating: toNumber(item.find(".rating").text()),
@@ -77,6 +82,15 @@ function parseTitles(html: string, baseUrl: string): Film[] {
   });
 
   return items;
+}
+
+export async function scrapeListing(
+  providerUrl: string,
+  path: string,
+): Promise<Film[]> {
+  const pageUrl = new URL(path, providerUrl).href;
+  const html = await fetchHtml(pageUrl);
+  return parseTitles(html, pageUrl);
 }
 
 export async function scrapeSection(
@@ -106,8 +120,13 @@ function filterFields(html: string): URLSearchParams {
   return fields;
 }
 
-export async function scrapeRecommendation(providerUrl: string): Promise<Film[]> {
+export async function scrapeRecommendation(
+  providerUrl: string,
+  rtype?: string,
+): Promise<Film[]> {
   const pageHtml = await fetchHtml(providerUrl);
+  const fields = filterFields(pageHtml);
+  if (rtype) fields.set("rtype", rtype);
   const ajaxUrl = new URL("/ajax/filter-recommendation", providerUrl);
   const response = await fetch(ajaxUrl, {
     method: "POST",
@@ -116,7 +135,7 @@ export async function scrapeRecommendation(providerUrl: string): Promise<Film[]>
       "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
       "X-Requested-With": "XMLHttpRequest",
     },
-    body: filterFields(pageHtml),
+    body: fields,
     cache: "no-store",
     signal: AbortSignal.timeout(REQUEST_TIMEOUT),
   });
@@ -127,6 +146,7 @@ export async function scrapeRecommendation(providerUrl: string): Promise<Film[]>
 }
 
 type SearchPayloadItem = {
+  type?: unknown;
   title?: unknown;
   slug?: unknown;
   poster?: unknown;
@@ -160,6 +180,7 @@ export async function scrapeSearch(
   searchPageUrl: string,
   query: string,
   page = 1,
+  typeFilter?: string,
 ): Promise<{ films: Film[]; page: number; totalPages: number }> {
   const trimmed = query.trim();
   if (!trimmed) return { films: [], page: 1, totalPages: 0 };
@@ -205,6 +226,7 @@ export async function scrapeSearch(
   const base = thumbnailBase || origin;
 
   const films: Film[] = items.flatMap((item) => {
+    if (typeFilter && text(item.type) !== typeFilter) return [];
     const rawTitle = text(item.title);
     const slug = text(item.slug);
     if (!rawTitle || !slug) return [];
