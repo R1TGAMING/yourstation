@@ -5,8 +5,14 @@ import { PosterCard } from "@/components/poster-card";
 import { SearchFilters } from "@/components/search-filters";
 import { seedTitles } from "@/lib/catalog";
 import { filmToTitle } from "@/lib/film";
+import { seriesToTitle } from "@/lib/series";
 import { filterTitles, type CategoryFilter } from "@/lib/search";
-import { useFilmSearch, useFilms } from "@/hooks/use-films";
+import {
+  useFilmSearch,
+  useFilms,
+  useSeries,
+  useSeriesSearch,
+} from "@/hooks/use-catalog";
 
 type SearchResultsViewProps = {
   query: string;
@@ -25,27 +31,101 @@ export function SearchResultsView({ query, category }: SearchResultsViewProps) {
   const [pageState, setPageState] = useState<PageState>({ key: resultKey, page: 1 });
   const page = pageState.key === resultKey ? pageState.page : 1;
 
-  const catalog = useFilms(!hasQuery);
-  const search = useFilmSearch(trimmedQuery, page);
+  const isSeriesSearch = hasQuery && category === "SERIES";
+  const catalogFilms = useFilms(!hasQuery);
+  const catalogSeries = useSeries(!hasQuery);
+  const filmSearch = useFilmSearch(
+    trimmedQuery,
+    page,
+    hasQuery && !isSeriesSearch,
+  );
+  const seriesSearch = useSeriesSearch(trimmedQuery, page, isSeriesSearch);
 
-  const activeStatus = hasQuery ? search.status : catalog.status;
-  const error = hasQuery ? search.error : catalog.error;
+  const catalogStatus =
+    catalogFilms.status === "loading" || catalogSeries.status === "loading"
+      ? "loading"
+      : catalogFilms.status === "error" || catalogSeries.status === "error"
+        ? "error"
+        : "ready";
+  const catalogError = catalogFilms.error ?? catalogSeries.error;
+
+  const activeStatus = !hasQuery
+    ? catalogStatus
+    : isSeriesSearch
+      ? seriesSearch.status
+      : filmSearch.status;
+  const error = !hasQuery
+    ? catalogError
+    : isSeriesSearch
+      ? seriesSearch.error
+      : filmSearch.error;
 
   const results = useMemo(() => {
-    let filmTitles;
-    if (hasQuery) {
-      if (search.status !== "ready") return [];
-      filmTitles = search.films.map(filmToTitle);
-    } else {
-      if (catalog.status !== "ready") return [];
-      filmTitles = catalog.films.map(filmToTitle);
+    if (!hasQuery) {
+      if (catalogFilms.status !== "ready" || catalogSeries.status !== "ready") {
+        return [];
+      }
+      return filterTitles(
+        [
+          ...catalogFilms.films.map(filmToTitle),
+          ...catalogSeries.series.map(seriesToTitle),
+          ...seedTitles,
+        ],
+        trimmedQuery,
+        category,
+      );
     }
 
-    const seeds = hasQuery && page > 1 ? [] : seedTitles;
-    return filterTitles([...filmTitles, ...seeds], trimmedQuery, category);
-  }, [hasQuery, search.films, search.status, catalog.films, catalog.status, page, trimmedQuery, category]);
+    if (isSeriesSearch) {
+      if (seriesSearch.status !== "ready") return [];
+      return seriesSearch.series.map(seriesToTitle);
+    }
 
-  const totalPages = hasQuery && search.status === "ready" ? search.totalPages : 1;
+    if (filmSearch.status !== "ready") return [];
+    const seeds = page > 1 ? [] : seedTitles;
+    return filterTitles(
+      [...filmSearch.films.map(filmToTitle), ...seeds],
+      trimmedQuery,
+      category,
+    );
+  }, [
+    hasQuery,
+    isSeriesSearch,
+    filmSearch.films,
+    filmSearch.status,
+    seriesSearch.series,
+    seriesSearch.status,
+    catalogFilms.films,
+    catalogFilms.status,
+    catalogSeries.series,
+    catalogSeries.status,
+    page,
+    trimmedQuery,
+    category,
+  ]);
+
+  const totalPages = !hasQuery
+    ? 1
+    : isSeriesSearch
+      ? seriesSearch.status === "ready"
+        ? seriesSearch.totalPages
+        : 1
+      : filmSearch.status === "ready"
+        ? filmSearch.totalPages
+        : 1;
+
+  const loadingText = !hasQuery
+    ? "Memuat daftar film dan series…"
+    : isSeriesSearch
+      ? "Mencari series di LK21…"
+      : "Mencari film di LK21…";
+  const errorHeading = !hasQuery
+    ? catalogFilms.error
+      ? "Gagal memuat film"
+      : "Gagal memuat series"
+    : isSeriesSearch
+      ? "Gagal mencari series"
+      : "Gagal mencari film";
 
   return (
     <div className="flex flex-col gap-section">
@@ -55,9 +135,7 @@ export function SearchResultsView({ query, category }: SearchResultsViewProps) {
         </h1>
         <p className="font-body text-body-sm text-on-surface-muted">
           {activeStatus === "loading"
-            ? hasQuery
-              ? "Mencari film di LK21…"
-              : "Memuat daftar film…"
+            ? loadingText
             : activeStatus === "error"
               ? error
               : `${results.length} tayangan${category !== "ALL" ? ` • kategori ${category}` : ""}${
@@ -113,7 +191,7 @@ export function SearchResultsView({ query, category }: SearchResultsViewProps) {
       ) : activeStatus === "error" ? (
         <div className="rounded-lg border border-border-subtle bg-surface-elevated px-gutter-lg py-16 text-center">
           <p className="font-headline text-headline-md text-on-surface">
-            {hasQuery ? "Gagal mencari film" : "Gagal memuat film"}
+            {errorHeading}
           </p>
           <p className="mt-gutter-sm font-body text-body-sm text-on-surface-muted">
             {error ?? "Coba muat ulang halaman."}

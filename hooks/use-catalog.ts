@@ -1,0 +1,180 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { fetchFilms, searchFilms, type Film } from "@/lib/film";
+import { fetchSeries, searchSeries, type Series } from "@/lib/series";
+
+type MediaListState<T> =
+  | { status: "loading"; items: T[]; error: null }
+  | { status: "ready"; items: T[]; error: null }
+  | { status: "error"; items: T[]; error: string };
+
+function useMediaList<T>(
+  load: () => Promise<T[]>,
+  enabled: boolean,
+  fallbackMessage: string,
+): MediaListState<T> {
+  const [state, setState] = useState<MediaListState<T>>({
+    status: "loading",
+    items: [],
+    error: null,
+  });
+
+  useEffect(() => {
+    if (!enabled) return;
+    let active = true;
+
+    load()
+      .then((items) => {
+        if (active) setState({ status: "ready", items, error: null });
+      })
+      .catch((cause: unknown) => {
+        if (!active) return;
+        const message =
+          cause instanceof Error ? cause.message : fallbackMessage;
+        setState({ status: "error", items: [], error: message });
+      });
+
+    return () => {
+      active = false;
+    };
+  }, [load, enabled, fallbackMessage]);
+
+  return state;
+}
+
+export function useFilms(enabled = true) {
+  const { status, items, error } = useMediaList(
+    fetchFilms,
+    enabled,
+    "Gagal mengambil daftar film",
+  );
+  return { status, films: items, error };
+}
+
+export function useSeries(enabled = true) {
+  const { status, items, error } = useMediaList(
+    fetchSeries,
+    enabled,
+    "Gagal mengambil daftar series",
+  );
+  return { status, series: items, error };
+}
+
+type MediaSearchResult<T> = { items: T[]; page: number; totalPages: number };
+
+type MediaSearchFn<T> = (
+  query: string,
+  page: number,
+  signal: AbortSignal,
+) => Promise<MediaSearchResult<T>>;
+
+type MediaSearchSnapshot<T> =
+  | { status: "idle"; items: T[]; page: number; totalPages: number; error: null }
+  | { status: "loading"; items: T[]; page: number; totalPages: number; error: null }
+  | { status: "ready"; items: T[]; page: number; totalPages: number; error: null }
+  | { status: "error"; items: T[]; page: number; totalPages: number; error: string };
+
+async function searchFilmMedia(
+  query: string,
+  page: number,
+  signal: AbortSignal,
+): Promise<MediaSearchResult<Film>> {
+  const result = await searchFilms(query, page, signal);
+  return { items: result.films, page: result.page, totalPages: result.totalPages };
+}
+
+async function searchSeriesMedia(
+  query: string,
+  page: number,
+  signal: AbortSignal,
+): Promise<MediaSearchResult<Series>> {
+  const result = await searchSeries(query, page, signal);
+  return {
+    items: result.series,
+    page: result.page,
+    totalPages: result.totalPages,
+  };
+}
+
+type MediaSearchState<T> = MediaSearchSnapshot<T> & { key: string };
+
+function useMediaSearch<T>(
+  search: MediaSearchFn<T>,
+  query: string,
+  page: number,
+  enabled: boolean,
+  fallbackMessage: string,
+): MediaSearchSnapshot<T> {
+  const trimmed = query.trim();
+  const key = `${trimmed}|${page}|${enabled ? "on" : "off"}`;
+  const [state, setState] = useState<MediaSearchState<T>>({
+    key: "",
+    status: "idle",
+    items: [],
+    page: 1,
+    totalPages: 1,
+    error: null,
+  });
+
+  useEffect(() => {
+    if (!trimmed || !enabled) return;
+    const controller = new AbortController();
+
+    search(trimmed, page, controller.signal)
+      .then((result) => {
+        if (controller.signal.aborted) return;
+        setState({
+          key,
+          status: "ready",
+          items: result.items,
+          page: result.page,
+          totalPages: result.totalPages,
+          error: null,
+        });
+      })
+      .catch((cause: unknown) => {
+        if (controller.signal.aborted) return;
+        const message =
+          cause instanceof Error ? cause.message : fallbackMessage;
+        setState({
+          key,
+          status: "error",
+          items: [],
+          page,
+          totalPages: 1,
+          error: message,
+        });
+      });
+
+    return () => controller.abort();
+  }, [search, trimmed, page, key, enabled, fallbackMessage]);
+
+  if (state.key === key) return state;
+  if (!trimmed || !enabled) {
+    return { status: "idle", items: [], page: 1, totalPages: 1, error: null };
+  }
+  return { status: "loading", items: [], page, totalPages: 1, error: null };
+}
+
+export function useFilmSearch(query: string, page: number, enabled = true) {
+  const { status, items, page: resultPage, totalPages, error } = useMediaSearch(
+    searchFilmMedia,
+    query,
+    page,
+    enabled,
+    "Gagal mencari film",
+  );
+  return { status, films: items, page: resultPage, totalPages, error };
+}
+
+export function useSeriesSearch(query: string, page: number, enabled = true) {
+  const { status, items, page: resultPage, totalPages, error } = useMediaSearch(
+    searchSeriesMedia,
+    query,
+    page,
+    enabled,
+    "Gagal mencari series",
+  );
+  return { status, series: items, page: resultPage, totalPages, error };
+}
