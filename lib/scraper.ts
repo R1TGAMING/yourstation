@@ -1,5 +1,15 @@
 import { load } from "cheerio";
-import type { Film } from "@/lib/film";
+import type { Film, FilmDetail } from "@/lib/film";
+
+export class ProviderHttpError extends Error {
+  status: number;
+
+  constructor(status: number) {
+    super(`Provider membalas HTTP ${status}`);
+    this.name = "ProviderHttpError";
+    this.status = status;
+  }
+}
 
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
@@ -31,7 +41,7 @@ async function fetchHtml(url: string, referer?: string): Promise<string> {
     signal: AbortSignal.timeout(REQUEST_TIMEOUT),
   });
   if (!response.ok) {
-    throw new Error(`Provider membalas HTTP ${response.status}`);
+    throw new ProviderHttpError(response.status);
   }
   return response.text();
 }
@@ -245,4 +255,163 @@ export async function scrapeSearch(
   );
 
   return { films, page, totalPages };
+}
+
+type LdMovie = {
+  "@type"?: unknown;
+  description?: unknown;
+  image?: unknown;
+  datePublished?: unknown;
+  genre?: unknown;
+  aggregateRating?: {
+    ratingValue?: unknown;
+    ratingCount?: unknown;
+  };
+};
+
+function parseLdMovie(html: string): LdMovie {
+  const $ = load(html);
+  let movie: LdMovie = {};
+  $('script[type="application/ld+json"]').each((_, element) => {
+    const raw = $(element).text().trim();
+    if (!raw) return;
+    try {
+      const parsed = JSON.parse(raw) as unknown;
+      const entries = Array.isArray(parsed) ? parsed : [parsed];
+      const found = entries.find(
+        (entry) =>
+          typeof entry === "object" &&
+          entry !== null &&
+          (entry as LdMovie)["@type"] === "Movie",
+      ) as LdMovie | undefined;
+      if (found) movie = found;
+    } catch {
+      // ignore malformed JSON-LD
+    }
+  });
+  return movie;
+}
+
+function detailLabelValue($: ReturnType<typeof load>, label: string): string {
+  let result = "";
+  $(".detail p").each((_, element) => {
+    if (result) return;
+    const span = $(element).find("span").first();
+    if (span.text().trim().toLowerCase().startsWith(label.toLowerCase())) {
+      result = $(element).text().replace(span.text(), "").trim();
+    }
+  });
+  return result;
+}
+
+export function parseFilmDetail(
+  html: string,
+  slug: string,
+  detailUrl: string,
+): FilmDetail {
+  const $ = load(html);
+  const ld = parseLdMovie(html);
+  const h1 = $(".movie-info h1").first().text().trim();
+  const yearMatch = h1.match(/\((\d{4})\)\s*$/);
+  const title = h1.replace(/\s*\(\d{4}\)\s*$/, "").trim();
+
+  const infoSpans = $(".info-tag span")
+    .map((_, element) => $(element).text().trim())
+    .get()
+    .filter(Boolean);
+  const ratingAge = infoSpans[0] ?? "";
+  const duration =
+    infoSpans.length > 1 ? infoSpans[infoSpans.length - 1] : "";
+  const quality = infoSpans.slice(1, -1).join(" ").trim();
+
+  const tags = $(".tag-list .tag a");
+  const genres: string[] = [];
+  let country = "";
+  tags.each((_, element) => {
+    const label = $(element).text().trim();
+    const href = $(element).attr("href") ?? "";
+    if (!label) return;
+    if (href.includes("/country/")) {
+      if (!country) country = label;
+      return;
+    }
+    if (href.includes("/genre/") || !genres.includes(label)) genres.push(label);
+  });
+
+  const synopsis =
+    $(".meta-info .synopsis")
+      .contents()
+      .filter((_, node) => node.type === "text")
+      .first()
+      .text()
+      .trim() || $(".meta-info .synopsis").text().trim();
+
+  const directors = $('.detail a[href^="/director/"]')
+    .map((_, element) => $(element).text().trim())
+    .get()
+    .filter(Boolean);
+  const cast = $('.detail a[href^="/artist/"]')
+    .map((_, element) => $(element).text().trim())
+    .get()
+    .filter(Boolean);
+
+  const posterRaw =
+    (typeof ld.image === "string" && ld.image) ||
+    $(".detail img").first().attr("data-src") ||
+    $(".detail img").first().attr("src") ||
+    $("picture source[data-srcset]").first().attr("data-srcset") ||
+    "";
+  const poster = posterRaw.startsWith("//") ? `https:${posterRaw}` : posterRaw;
+
+  const votesText = detailLabelValue($, "votes");
+  const ldRating = toNullableNumber(ld.aggregateRating?.ratingValue);
+  const ldVotes = toNullableNumber(ld.aggregateRating?.ratingCount);
+  const releaseRaw =
+    detailLabelValue($, "release") ||
+    (typeof ld.datePublished === "string" ? ld.datePublished : "");
+  const releaseYear = releaseRaw.match(/\b(\d{4})\b/)?.[1];
+
+  const rating =
+    toNumber($(".rating-number").first().attr("data-base-rating") ?? "") ??
+    toNumber($(".rating-number").first().text()) ??
+    ldRating;
+  const votes =
+    toNullableNumber($(".rating-users").first().attr("data-base-votes")) ??
+    toNullableNumber(votesText.replace(/\./g, "")) ??
+    ldVotes;
+
+  const year =
+    (yearMatch ? Number(yearMatch[1]) : null) ??
+    (releaseYear ? Number(releaseYear) : null) ??
+    (ld.datePublished ? Number(String(ld.datePublished).slice(0, 4)) : null);
+
+  return {
+    title,
+    slug,
+    url: detailUrl,
+    poster,
+    rating,
+    year: Number.isFinite(year) ? year : null,
+    quality,
+    duration,
+    genres,
+    synopsis,
+    country,
+    directors,
+    cast,
+    votes,
+    releaseDate: releaseRaw,
+    ratingAge,
+  };
+}
+
+export async function scrapeFilmDetail(
+  providerUrl: string,
+  slug: string,
+): Promise<FilmDetail> {
+  const target = new URL(`/${slug}`, providerUrl);
+  const html = await fetchHtml(target.href);
+  const detail = parseFilmDetail(html, slug, target.href);
+  if (!detail.title) throw new ProviderHttpError(404);
+  return detail;
 }

@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import type { Title } from "@/lib/catalog";
 import { categoryBadgeClass, platformLabel } from "@/lib/ui";
 
@@ -7,7 +8,7 @@ type SpotlightCardProps = {
 };
 
 export function SpotlightCard({ item }: SpotlightCardProps) {
-  return (
+  const body = (
     <article className="group">
       <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-border-subtle bg-surface-elevated transition-colors duration-200 group-hover:border-border-strong">
         <Image
@@ -31,5 +32,13 @@ export function SpotlightCard({ item }: SpotlightCardProps) {
         </div>
       </div>
     </article>
+  );
+
+  return item.category === "FILM" ? (
+    <Link href={`/title/${item.slug}`} className="block focus-visible:outline-none">
+      {body}
+    </Link>
+  ) : (
+    body
   );
 }
