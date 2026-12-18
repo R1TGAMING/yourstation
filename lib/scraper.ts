@@ -1,5 +1,5 @@
 import { load } from "cheerio";
-import type { Film, FilmDetail } from "@/lib/film";
+import type { Episode, Film, FilmDetail } from "@/lib/film";
 
 export class ProviderHttpError extends Error {
   status: number;
@@ -325,6 +325,56 @@ function parseLdMovie(html: string): LdMovie {
   return movie;
 }
 
+type SeasonDatum = {
+  s?: unknown;
+  episode_no?: unknown;
+  title?: unknown;
+  slug?: unknown;
+};
+
+// Series pages embed every season's episodes as JSON in #season-data; there is
+// no AJAX call to reproduce, so parse that block and flatten seasons in order.
+function parseSeasonData(
+  $: ReturnType<typeof load>,
+  detailUrl: string,
+): Episode[] {
+  const raw = $("#season-data").text().trim();
+  if (!raw) return [];
+
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return [];
+  }
+  if (typeof parsed !== "object" || parsed === null) return [];
+
+  const origin = new URL(detailUrl).origin;
+  return Object.entries(parsed as Record<string, unknown>).flatMap(
+    ([season, list]) => {
+      if (!Array.isArray(list)) return [];
+      return (list as SeasonDatum[]).flatMap((item) => {
+        const slug = typeof item.slug === "string" ? item.slug.trim() : "";
+        if (!slug) return [];
+        const seasonNo = toNullableNumber(item.s) ?? toNumber(season) ?? 0;
+        const number = toNullableNumber(item.episode_no) ?? 0;
+        return [
+          {
+            season: seasonNo,
+            number,
+            title:
+              typeof item.title === "string" && item.title.trim()
+                ? item.title.trim()
+                : `Episode ${number}`,
+            slug,
+            url: new URL(`/${slug.replace(/^\/+/, "")}`, origin).href,
+          },
+        ];
+      });
+    },
+  );
+}
+
 function detailLabelValue($: ReturnType<typeof load>, label: string): string {
   let result = "";
   $(".detail p").each((_, element) => {
@@ -384,6 +434,8 @@ export function parseFilmDetail(
       .text()
       .trim() || $(".meta-info .synopsis").text().trim();
 
+  const episodes = parseSeasonData($, detailUrl);
+
   const directors = $('.detail a[href^="/director/"]')
     .map((_, element) => $(element).text().trim())
     .get()
@@ -441,6 +493,7 @@ export function parseFilmDetail(
     votes,
     releaseDate: releaseRaw,
     ratingAge,
+    episodes,
   };
 }
 

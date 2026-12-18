@@ -10,6 +10,14 @@ export type Film = MediaItem;
 
 export type { ApiMeta, ApiResponse } from "@/lib/media";
 
+export type Episode = {
+  season: number;
+  number: number;
+  title: string;
+  slug: string;
+  url: string;
+};
+
 export type FilmDetail = Film & {
   kind: "FILM" | "SERIES";
   synopsis: string;
@@ -19,6 +27,7 @@ export type FilmDetail = Film & {
   votes: number | null;
   releaseDate: string;
   ratingAge: string;
+  episodes: Episode[];
 };
 
 export async function fetchFilms(): Promise<Film[]> {

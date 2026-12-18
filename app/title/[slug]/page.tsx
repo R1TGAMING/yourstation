@@ -7,6 +7,7 @@ import { scrapeDetailBySlug } from "@/lib/lk21";
 import { ProviderHttpError } from "@/lib/scraper";
 import { PlayIcon } from "@/components/icons";
 import { FilmDetailSkeleton } from "@/components/film-detail-skeleton";
+import { EpisodePicker } from "@/components/episode-picker";
 import { categoryBadgeClass } from "@/lib/ui";
 
 export const metadata: Metadata = {
@@ -181,38 +182,41 @@ async function FilmDetailContent({ slug }: DetailPageProps) {
               </div>
             </dl>
 
-            <div className="flex flex-col gap-gutter-md pt-gutter-sm">
-              <h2 className="font-headline text-headline-md text-on-surface">
-                Tonton di Platform Resmi
-              </h2>
-
-              <a
-                href={detail.url}
-                target="_blank"
-                rel="noopener noreferrer"
-                className="group flex flex-wrap items-center justify-between gap-gutter-md rounded border border-border-subtle bg-surface-elevated px-gutter-xl py-gutter-lg transition-colors duration-150 hover:border-border-strong hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex-nowrap"
-              >
-                <div className="flex items-center gap-gutter-md">
-                  <PlayIcon className="h-5 w-5 text-on-surface" />
-                  <span className="font-label text-label-lg text-on-surface">
-                    Streaming via LK21
-                  </span>
-                </div>
-                <div className="flex items-center gap-gutter-sm">
-                  <span className="rounded-full border border-accent-free/30 bg-accent-free/15 px-2.5 py-0.5 font-label text-label-sm text-accent-free">
-                    Gratis
-                  </span>
-                  {detail.quality ? (
-                    <span className="rounded-full border border-border-strong bg-surface-pill px-2.5 py-0.5 font-label text-label-sm text-on-surface">
-                      {detail.quality}
+            {detail.episodes.length > 0 ? (
+              <EpisodePicker episodes={detail.episodes} />
+            ) : (
+              <div className="flex flex-col gap-gutter-md pt-gutter-sm">
+                <h2 className="font-headline text-headline-md text-on-surface">
+                  Tonton di Platform Resmi
+                </h2>
+                <a
+                  href={detail.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="group flex flex-wrap items-center justify-between gap-gutter-md rounded border border-border-subtle bg-surface-elevated px-gutter-xl py-gutter-lg transition-colors duration-150 hover:border-border-strong hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex-nowrap"
+                >
+                  <div className="flex items-center gap-gutter-md">
+                    <PlayIcon className="h-5 w-5 text-on-surface" />
+                    <span className="font-label text-label-lg text-on-surface">
+                      Streaming via LK21
                     </span>
-                  ) : null}
-                  <span className="ml-gutter-xs font-label text-label-md text-on-surface-muted transition-transform duration-150 group-hover:text-on-surface">
-                    Buka ↗
-                  </span>
-                </div>
-              </a>
-            </div>
+                  </div>
+                  <div className="flex items-center gap-gutter-sm">
+                    <span className="rounded-full border border-accent-free/30 bg-accent-free/15 px-2.5 py-0.5 font-label text-label-sm text-accent-free">
+                      Gratis
+                    </span>
+                    {detail.quality ? (
+                      <span className="rounded-full border border-border-strong bg-surface-pill px-2.5 py-0.5 font-label text-label-sm text-on-surface">
+                        {detail.quality}
+                      </span>
+                    ) : null}
+                    <span className="ml-gutter-xs font-label text-label-md text-on-surface-muted transition-transform duration-150 group-hover:text-on-surface">
+                      Buka ↗
+                    </span>
+                  </div>
+                </a>
+              </div>
+            )}
           </div>
         </div>
       </section>
