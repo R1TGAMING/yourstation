@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import type { Title } from "@/lib/catalog";
 import { categoryBadgeClass, platformLabel } from "@/lib/ui";
 
@@ -7,8 +8,8 @@ type PosterCardProps = {
 };
 
 export function PosterCard({ item }: PosterCardProps) {
-  return (
-    <article className="group">
+  const body = (
+    <>
       <div className="relative aspect-[2/3] w-full overflow-hidden rounded-[8px] border border-border-subtle bg-surface-elevated transition-colors duration-200 group-hover:border-border-strong">
         <Image
           src={item.poster}
@@ -29,6 +30,18 @@ export function PosterCard({ item }: PosterCardProps) {
         </div>
       </div>
       <h3 className="mt-2 truncate font-title text-title-md text-on-surface">{item.title}</h3>
+    </>
+  );
+
+  return (
+    <article className="group">
+      {item.category === "FILM" ? (
+        <Link href={`/title/${item.slug}`} className="block focus-visible:outline-none">
+          {body}
+        </Link>
+      ) : (
+        body
+      )}
     </article>
   );
 }

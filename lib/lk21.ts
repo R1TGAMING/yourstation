@@ -1,6 +1,7 @@
 import { provider } from "@/lib/provider";
-import type { Film } from "@/lib/film";
+import type { Film, FilmDetail } from "@/lib/film";
 import {
+  scrapeFilmDetail,
   scrapeListing,
   scrapeRecommendation,
   scrapeSearch,
@@ -81,6 +82,10 @@ export async function scrapeSeries(): Promise<Film[]> {
     seen.add(item.slug);
     return true;
   });
+}
+
+export async function scrapeFilmDetailBySlug(slug: string): Promise<FilmDetail> {
+  return scrapeFilmDetail(providerUrl(), slug);
 }
 
 export async function scrapeFilms(): Promise<Film[]> {

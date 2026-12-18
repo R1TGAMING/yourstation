@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { PosterCard } from "@/components/poster-card";
 import { SearchFilters } from "@/components/search-filters";
+import { SearchResultsSkeleton } from "@/components/search-results-skeleton";
 import { seedTitles } from "@/lib/catalog";
 import { filmToTitle } from "@/lib/film";
 import { seriesToTitle } from "@/lib/series";
@@ -175,7 +176,9 @@ export function SearchResultsView({ query, category }: SearchResultsViewProps) {
         <SearchFilters initialQuery={query} initialCategory={category} />
       </div>
 
-      {activeStatus === "ready" && results.length > 0 ? (
+      {activeStatus === "loading" ? (
+        <SearchResultsSkeleton showHeader={false} />
+      ) : activeStatus === "ready" && results.length > 0 ? (
         <>
           <div className="grid grid-cols-2 items-stretch gap-gutter-lg sm:grid-cols-4 lg:grid-cols-7">
             {results.map((item) => (

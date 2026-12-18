@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import type { HeroSlide } from "@/lib/catalog";
 import { PlayIcon } from "@/components/icons";
 
@@ -42,19 +43,19 @@ export function HeroSpotlight({ slides }: HeroSpotlightProps) {
           </p>
 
           <div className="flex flex-wrap items-center gap-gutter-md pt-gutter-xs">
-            <a
-              href="#katalog-lengkap"
+            <Link
+              href={`/title/${slide.slug}`}
               className="inline-flex items-center justify-center gap-gutter-sm rounded-[8px] bg-primary px-5 py-2.5 font-label text-label-lg text-on-primary transition-transform duration-150 ease-out hover:opacity-90 active:scale-95"
             >
               <PlayIcon className="h-4 w-4" />
               Tonton Sekarang
-            </a>
-            <a
-              href="#katalog-lengkap"
+            </Link>
+            <Link
+              href={`/title/${slide.slug}`}
               className="inline-flex items-center justify-center gap-gutter-sm rounded-[8px] border border-border-subtle bg-surface-elevated/90 px-5 py-2.5 font-label text-label-lg text-on-surface backdrop-blur-sm transition-colors duration-150 ease-out hover:border-border-strong hover:bg-surface-hover"
             >
               Detail Tayangan
-            </a>
+            </Link>
           </div>
 
           <div className="flex items-center gap-gutter-sm pt-gutter-md" role="group" aria-label="Pilih sorotan">

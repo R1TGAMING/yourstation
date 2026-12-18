@@ -10,6 +10,16 @@ export type Film = MediaItem;
 
 export type { ApiMeta, ApiResponse } from "@/lib/media";
 
+export type FilmDetail = Film & {
+  synopsis: string;
+  country: string;
+  directors: string[];
+  cast: string[];
+  votes: number | null;
+  releaseDate: string;
+  ratingAge: string;
+};
+
 export async function fetchFilms(): Promise<Film[]> {
   return fetchMediaList("/api/film", "Gagal mengambil daftar film");
 }

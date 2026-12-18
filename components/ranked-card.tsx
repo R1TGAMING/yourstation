@@ -1,4 +1,5 @@
 import Image from "next/image";
+import Link from "next/link";
 import type { Title } from "@/lib/catalog";
 import { platformLabel } from "@/lib/ui";
 
@@ -8,7 +9,7 @@ type RankedCardProps = {
 };
 
 export function RankedCard({ item, rank }: RankedCardProps) {
-  return (
+  const body = (
     <article className="group relative block pl-5">
       <div className="relative aspect-[2/3] w-full overflow-hidden rounded-[8px] border border-border-subtle bg-surface-elevated transition-colors duration-200 group-hover:border-border-strong">
         <Image
@@ -28,5 +29,13 @@ export function RankedCard({ item, rank }: RankedCardProps) {
         {rank}
       </span>
     </article>
+  );
+
+  return item.category === "FILM" ? (
+    <Link href={`/title/${item.slug}`} className="block focus-visible:outline-none">
+      {body}
+    </Link>
+  ) : (
+    body
   );
 }
