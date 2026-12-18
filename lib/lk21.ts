@@ -1,6 +1,11 @@
 import { provider } from "@/lib/provider";
-import type { Film } from "@/lib/film";
-import { scrapeRecommendation, scrapeSearch, scrapeSection } from "@/lib/scraper";
+import type { Film, FilmDetail } from "@/lib/film";
+import {
+  scrapeFilmDetail,
+  scrapeRecommendation,
+  scrapeSearch,
+  scrapeSection,
+} from "@/lib/scraper";
 
 const providerUrl = (): string => {
   const entry = provider.film[0];
@@ -31,6 +36,10 @@ export async function searchLk21Films(
   page: number,
 ): Promise<{ films: Film[]; page: number; totalPages: number }> {
   return scrapeSearch(providerSearchUrl(), query, page);
+}
+
+export async function scrapeFilmDetailBySlug(slug: string): Promise<FilmDetail> {
+  return scrapeFilmDetail(providerUrl(), slug);
 }
 
 export async function scrapeFilms(): Promise<Film[]> {

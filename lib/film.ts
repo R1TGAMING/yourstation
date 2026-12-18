@@ -12,6 +12,16 @@ export type Film = {
   genres: string[];
 };
 
+export type FilmDetail = Film & {
+  synopsis: string;
+  country: string;
+  directors: string[];
+  cast: string[];
+  votes: number | null;
+  releaseDate: string;
+  ratingAge: string;
+};
+
 export type ApiMeta = {
   page: number;
   totalPages: number;

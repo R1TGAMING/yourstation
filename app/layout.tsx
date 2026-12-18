@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense } from "react";
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
@@ -36,7 +37,9 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="bg-surface text-on-surface font-body antialiased selection:bg-primary selection:text-on-primary">
         <div className="flex min-h-screen flex-col bg-surface">
-          <SiteHeader />
+          <Suspense fallback={<div className="h-16 border-b border-border-subtle bg-surface" />}>
+            <SiteHeader />
+          </Suspense>
           {children}
           <SiteFooter />
         </div>

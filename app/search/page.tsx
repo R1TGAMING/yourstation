@@ -2,6 +2,7 @@ import { Suspense } from "react";
 import type { Metadata } from "next";
 import { parseCategory } from "@/lib/search";
 import { SearchResultsView } from "@/components/search-results";
+import { SearchResultsSkeleton } from "@/components/search-results-skeleton";
 
 export const metadata: Metadata = {
   title: "Hasil Pencarian — YourStation",
@@ -23,11 +24,7 @@ export default function SearchPage({ searchParams }: PageProps<"/search">) {
   return (
     <main className="flex-1">
       <div className="mx-auto max-w-[1440px] px-gutter-lg py-section lg:px-page-margin">
-        <Suspense
-          fallback={
-            <p className="font-body text-body-sm text-on-surface-muted">Memuat hasil pencarian…</p>
-          }
-        >
+        <Suspense fallback={<SearchResultsSkeleton />}>
           <SearchResults searchParams={searchParams} />
         </Suspense>
       </div>
