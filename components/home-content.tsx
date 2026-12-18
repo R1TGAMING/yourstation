@@ -10,7 +10,12 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { seedTitles, titlesByCategory } from "@/lib/catalog";
 import { buildHeroSlides, filmToTitle } from "@/lib/film";
 import { seriesToTitle } from "@/lib/series";
-import { useFilms, useSeries } from "@/hooks/use-catalog";
+import {
+  useFeaturedSeries,
+  useFilms,
+  usePopularSeries,
+  useRecommendedSeries,
+} from "@/hooks/use-catalog";
 
 export function HomeContent() {
   const {
@@ -18,35 +23,44 @@ export function HomeContent() {
     status: filmStatus,
     error: filmError,
   } = useFilms();
-  const {
-    series,
-    status: seriesStatus,
-    error: seriesError,
-  } = useSeries();
+  const featured = useFeaturedSeries();
+  const popular = usePopularSeries();
+  const recommended = useRecommendedSeries();
 
   const status =
-    filmStatus === "loading" || seriesStatus === "loading"
+    filmStatus === "loading" ||
+    featured.status === "loading" ||
+    popular.status === "loading" ||
+    recommended.status === "loading"
       ? "loading"
-      : filmStatus === "error" || seriesStatus === "error"
+      : filmStatus === "error" ||
+          featured.status === "error" ||
+          popular.status === "error" ||
+          recommended.status === "error"
         ? "error"
         : "ready";
-  const error = filmError ?? seriesError;
+  const error = filmError ?? featured.error ?? popular.error ?? recommended.error;
 
   const catalog = useMemo(() => {
     const filmTitles = films
       .map(filmToTitle)
       .sort((a, b) => b.rating - a.rating);
-    const seriesTitles = series.map(seriesToTitle);
+    const featuredTitles = featured.series.slice(0, 14).map(seriesToTitle);
+    const popularTitles = popular.series.slice(0, 14).map(seriesToTitle);
+    const recommendedTitles = recommended.series.slice(0, 14).map(seriesToTitle);
+    const seriesTitles = [...featuredTitles, ...popularTitles, ...recommendedTitles];
 
     return {
       heroSlides: buildHeroSlides(filmTitles),
       rankedTitles: filmTitles.slice(0, 5),
       filmShelf: filmTitles.slice(0, 14),
-      seriesShelf: seriesTitles.slice(0, 14),
+      featuredShelf: featuredTitles,
+      popularShelf: popularTitles,
+      recommendedShelf: recommendedTitles,
       spotlightTitles: filmTitles.slice(0, 3),
       allTitles: [...filmTitles, ...seriesTitles, ...seedTitles],
     };
-  }, [films, series]);
+  }, [films, featured.series, popular.series, recommended.series]);
 
   if (status === "loading") {
     return <HomeSkeleton />;
@@ -76,12 +90,9 @@ export function HomeContent() {
           category="FILM"
           items={catalog.filmShelf}
         />
-        <PosterShelf
-          id="series-terbaru"
-          heading="Series Terbaru"
-          category="SERIES"
-          items={catalog.seriesShelf}
-        />
+        <PosterShelf id="series-unggulan" heading="Series Unggulan" category="SERIES" items={catalog.featuredShelf} />
+        <PosterShelf id="series-populer" heading="Series Populer" category="SERIES" items={catalog.popularShelf} />
+        <PosterShelf id="series-rekomendasi" heading="Series Rekomendasi" category="SERIES" items={catalog.recommendedShelf} />
         <PosterShelf
           id="anime-populer"
           heading="Anime Populer"
@@ -136,7 +147,9 @@ function HomeSkeleton() {
       <div className="mx-auto flex max-w-[1440px] flex-col gap-section px-gutter-lg py-section lg:px-page-margin">
         <ShelfSkeleton heading="Populer Minggu Ini" count={5} />
         <ShelfSkeleton heading="Film Pilihan" count={7} />
-        <ShelfSkeleton heading="Series Terbaru" count={7} />
+        <ShelfSkeleton heading="Series Unggulan" count={7} />
+        <ShelfSkeleton heading="Series Populer" count={7} />
+        <ShelfSkeleton heading="Series Rekomendasi" count={7} />
         <ShelfSkeleton heading="Anime Populer" count={7} />
       </div>
     </main>
