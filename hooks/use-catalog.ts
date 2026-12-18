@@ -117,6 +117,16 @@ function useMediaSearch<T>(
     error: null,
   });
 
+  // Drop cached result/error while disabled/empty so re-enabling with the
+  // same query/page shows loading instead of replaying stale state.
+  const [prevKey, setPrevKey] = useState(key);
+  if (prevKey !== key) {
+    setPrevKey(key);
+    if (!enabled || !trimmed) {
+      setState({ key: "", status: "idle", items: [], page: 1, totalPages: 1, error: null });
+    }
+  }
+
   useEffect(() => {
     if (!trimmed || !enabled) return;
     const controller = new AbortController();

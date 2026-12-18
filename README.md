@@ -118,9 +118,9 @@ yourstation/
 │   ├── media.ts                # Helper bersama fetch/search + mapper item media -> Title
 │   ├── film.ts                 # Tipe Film, fetch API, mapper Film -> Title
 │   ├── series.ts               # Tipe Series, fetch API, mapper Series -> Title
-│   ├── api-response.ts         # Envelope respons API + handler route film
+│   ├── api-response.ts         # Envelope respons API + handler route film & series
 │   ├── provider.ts             # Registry provider aktif
-│   ├── lk21.ts                 # Adapter film per provider
+│   ├── lk21.ts                 # Adapter film & series per provider
 │   ├── scraper.ts              # Utilitas scraping HTML provider
 │   ├── search.ts               # Logika filter dan URL pencarian
 │   └── ui.ts                   # Helper tampilan kategori/platform

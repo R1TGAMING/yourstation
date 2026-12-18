@@ -65,8 +65,11 @@ function parseTitles(html: string, baseUrl: string): Film[] {
 
     const pathSlug = url.pathname.replace(/^\/|\/$/g, "");
     const pageSlug = url.searchParams.get("page")?.replace(/^\/+|\/+$/g, "");
-    const slug =
-      pathSlug === "nontondrama" && pageSlug ? pageSlug : pathSlug;
+    // Skip /nontondrama links with an empty page param: they share one
+    // href and would all collide on the slug "nontondrama".
+    if (pathSlug === "nontondrama" && !pageSlug) return;
+    const slug = pathSlug === "nontondrama" ? pageSlug ?? "" : pathSlug;
+    if (!slug) return;
 
     items.push({
       title,
@@ -261,6 +264,9 @@ export async function scrapeSearch(
     ];
   });
 
+  // Provider totalPages counts mixed movie+series results, so a filtered
+  // series page can be empty near the end. Computing the true series page
+  // count would require crawling every provider page; keep the contract.
   const totalPages = Math.max(
     1,
     Number(payload.totalPages ?? payload.total_pages ?? 1) || 1,

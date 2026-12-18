@@ -127,6 +127,36 @@ export function SearchResultsView({ query, category }: SearchResultsViewProps) {
       ? "Gagal mencari series"
       : "Gagal mencari film";
 
+  // Provider totalPages is for the mixed movie+series payload, so a series
+  // search page can be empty. Keep pagination visible on empty pages so
+  // the user can still navigate back/forward.
+  const paginationNav = totalPages > 1 ? (
+    <nav
+      aria-label="Navigasi halaman hasil pencarian"
+      className="flex flex-wrap items-center justify-center gap-gutter-md"
+    >
+      <button
+        type="button"
+        disabled={page <= 1}
+        onClick={() => setPageState({ key: resultKey, page: page - 1 })}
+        className="rounded-full border border-border-subtle bg-surface-elevated px-4 py-1.5 font-label text-label-md text-on-surface transition-colors duration-150 hover:border-border-strong disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        Sebelumnya
+      </button>
+      <span className="font-body text-body-sm text-on-surface-muted">
+        Halaman {page} dari {totalPages}
+      </span>
+      <button
+        type="button"
+        disabled={page >= totalPages}
+        onClick={() => setPageState({ key: resultKey, page: page + 1 })}
+        className="rounded-full border border-border-subtle bg-surface-elevated px-4 py-1.5 font-label text-label-md text-on-surface transition-colors duration-150 hover:border-border-strong disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        Berikutnya
+      </button>
+    </nav>
+  ) : null;
+
   return (
     <div className="flex flex-col gap-section">
       <div className="flex flex-col gap-gutter-md">
@@ -152,42 +182,20 @@ export function SearchResultsView({ query, category }: SearchResultsViewProps) {
               <PosterCard key={item.slug} item={item} />
             ))}
           </div>
-          {totalPages > 1 ? (
-            <nav
-              aria-label="Navigasi halaman hasil pencarian"
-              className="flex flex-wrap items-center justify-center gap-gutter-md"
-            >
-              <button
-                type="button"
-                disabled={page <= 1}
-                onClick={() => setPageState({ key: resultKey, page: page - 1 })}
-                className="rounded-full border border-border-subtle bg-surface-elevated px-4 py-1.5 font-label text-label-md text-on-surface transition-colors duration-150 hover:border-border-strong disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Sebelumnya
-              </button>
-              <span className="font-body text-body-sm text-on-surface-muted">
-                Halaman {page} dari {totalPages}
-              </span>
-              <button
-                type="button"
-                disabled={page >= totalPages}
-                onClick={() => setPageState({ key: resultKey, page: page + 1 })}
-                className="rounded-full border border-border-subtle bg-surface-elevated px-4 py-1.5 font-label text-label-md text-on-surface transition-colors duration-150 hover:border-border-strong disabled:cursor-not-allowed disabled:opacity-40"
-              >
-                Berikutnya
-              </button>
-            </nav>
-          ) : null}
+          {paginationNav}
         </>
       ) : activeStatus === "ready" ? (
-        <div className="rounded-lg border border-border-subtle bg-surface-elevated px-gutter-lg py-16 text-center">
-          <p className="font-headline text-headline-md text-on-surface">
-            Tidak ada tayangan ditemukan
-          </p>
-          <p className="mt-gutter-sm font-body text-body-sm text-on-surface-muted">
-            Coba kata kunci lain atau ubah filter kategori.
-          </p>
-        </div>
+        <>
+          <div className="rounded-lg border border-border-subtle bg-surface-elevated px-gutter-lg py-16 text-center">
+            <p className="font-headline text-headline-md text-on-surface">
+              Tidak ada tayangan ditemukan
+            </p>
+            <p className="mt-gutter-sm font-body text-body-sm text-on-surface-muted">
+              Coba kata kunci lain atau ubah filter kategori.
+            </p>
+          </div>
+          {paginationNav}
+        </>
       ) : activeStatus === "error" ? (
         <div className="rounded-lg border border-border-subtle bg-surface-elevated px-gutter-lg py-16 text-center">
           <p className="font-headline text-headline-md text-on-surface">

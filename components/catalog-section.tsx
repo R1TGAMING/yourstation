@@ -49,7 +49,7 @@ export function CatalogSection({ items }: CatalogSectionProps) {
 
       <div className="grid grid-cols-2 items-stretch gap-gutter-lg sm:grid-cols-4 lg:grid-cols-7">
         {filtered.map((item) => (
-          <PosterCard key={item.slug} item={item} />
+          <PosterCard key={`${item.category}-${item.slug}`} item={item} />
         ))}
       </div>
     </section>
