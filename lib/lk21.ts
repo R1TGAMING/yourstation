@@ -1,6 +1,7 @@
 import { provider } from "@/lib/provider";
 import type { Film, FilmDetail } from "@/lib/film";
 import {
+  ProviderHttpError,
   scrapeFilmDetail,
   scrapeListing,
   scrapeRecommendation,
@@ -30,6 +31,12 @@ const providerSeriesSearchUrl = (): string => {
   const entry = provider.series[0];
   if (!entry) throw new Error("Provider series belum dikonfigurasi");
   return entry.searchUrl;
+};
+
+const providerSeriesDetailUrl = (): string => {
+  const entry = provider.series[0];
+  if (!entry?.detailUrl) throw new Error("Provider series belum dikonfigurasi");
+  return entry.detailUrl;
 };
 
 export async function scrapeFeaturedFilms(): Promise<Film[]> {
@@ -86,6 +93,22 @@ export async function scrapeSeries(): Promise<Film[]> {
 
 export async function scrapeFilmDetailBySlug(slug: string): Promise<FilmDetail> {
   return scrapeFilmDetail(providerUrl(), slug);
+}
+
+export async function scrapeSeriesDetailBySlug(
+  slug: string,
+): Promise<FilmDetail> {
+  return scrapeFilmDetail(providerSeriesDetailUrl(), slug);
+}
+
+// Detail links are keyed by slug only, so resolve whichever provider owns it.
+export async function scrapeDetailBySlug(slug: string): Promise<FilmDetail> {
+  try {
+    return await scrapeFilmDetailBySlug(slug);
+  } catch (error) {
+    if (!(error instanceof ProviderHttpError && error.status === 404)) throw error;
+    return scrapeSeriesDetailBySlug(slug);
+  }
 }
 
 export async function scrapeFilms(): Promise<Film[]> {

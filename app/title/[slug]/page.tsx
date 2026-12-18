@@ -3,10 +3,11 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
-import { scrapeFilmDetailBySlug } from "@/lib/lk21";
+import { scrapeDetailBySlug } from "@/lib/lk21";
 import { ProviderHttpError } from "@/lib/scraper";
 import { PlayIcon } from "@/components/icons";
 import { FilmDetailSkeleton } from "@/components/film-detail-skeleton";
+import { categoryBadgeClass } from "@/lib/ui";
 
 export const metadata: Metadata = {
   title: "Detail Tayangan — YourStation",
@@ -30,7 +31,7 @@ async function FilmDetailContent({ slug }: DetailPageProps) {
 
   let detail;
   try {
-    detail = await scrapeFilmDetailBySlug(slug);
+    detail = await scrapeDetailBySlug(slug);
   } catch (error) {
     if (error instanceof ProviderHttpError && error.status === 404) notFound();
     throw error;
@@ -89,8 +90,10 @@ async function FilmDetailContent({ slug }: DetailPageProps) {
 
           <div className="flex min-w-0 flex-1 flex-col gap-gutter-xl">
             <div className="flex flex-wrap items-center gap-gutter-md">
-              <span className="inline-flex items-center rounded-full border border-badge-film/30 bg-badge-film/15 px-2.5 py-0.5 font-label text-label-sm uppercase tracking-wider text-badge-film">
-                FILM
+              <span
+                className={`inline-flex items-center rounded-full border border-border-subtle bg-surface-elevated px-2.5 py-0.5 font-label text-label-sm uppercase tracking-wider ${categoryBadgeClass(detail.kind)}`}
+              >
+                {detail.kind}
               </span>
               {meta.map((value) => (
                 <span key={value} className="flex items-center gap-gutter-md">

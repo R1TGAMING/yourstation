@@ -31,11 +31,11 @@ export function RankedCard({ item, rank }: RankedCardProps) {
     </article>
   );
 
-  return item.category === "FILM" ? (
+  return item.category === "ANIME" ? (
+    body
+  ) : (
     <Link href={`/title/${item.slug}`} className="block focus-visible:outline-none">
       {body}
     </Link>
-  ) : (
-    body
   );
 }

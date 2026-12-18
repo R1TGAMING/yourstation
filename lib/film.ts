@@ -11,6 +11,7 @@ export type Film = MediaItem;
 export type { ApiMeta, ApiResponse } from "@/lib/media";
 
 export type FilmDetail = Film & {
+  kind: "FILM" | "SERIES";
   synopsis: string;
   country: string;
   directors: string[];

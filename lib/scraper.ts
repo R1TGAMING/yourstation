@@ -305,12 +305,17 @@ function parseLdMovie(html: string): LdMovie {
     if (!raw) return;
     try {
       const parsed = JSON.parse(raw) as unknown;
-      const entries = Array.isArray(parsed) ? parsed : [parsed];
+      const root = parsed as { "@graph"?: unknown };
+      const entries = Array.isArray(parsed)
+        ? parsed
+        : Array.isArray(root["@graph"])
+          ? (root["@graph"] as unknown[])
+          : [parsed];
       const found = entries.find(
         (entry) =>
           typeof entry === "object" &&
           entry !== null &&
-          (entry as LdMovie)["@type"] === "Movie",
+          ["Movie", "TVSeries"].includes(String((entry as LdMovie)["@type"])),
       ) as LdMovie | undefined;
       if (found) movie = found;
     } catch {
@@ -347,10 +352,15 @@ export function parseFilmDetail(
     .map((_, element) => $(element).text().trim())
     .get()
     .filter(Boolean);
-  const ratingAge = infoSpans[0] ?? "";
+  // Series pages reuse .info-tag for [release date, region, status] instead of
+  // [age rating, quality, duration]; mapping them the film way yields garbage.
+  const isSeries =
+    $('meta[property="og:type"]').attr("content") === "series" ||
+    ld["@type"] === "TVSeries";
+  const ratingAge = isSeries ? "" : infoSpans[0] ?? "";
   const duration =
-    infoSpans.length > 1 ? infoSpans[infoSpans.length - 1] : "";
-  const quality = infoSpans.slice(1, -1).join(" ").trim();
+    isSeries || infoSpans.length < 2 ? "" : infoSpans[infoSpans.length - 1];
+  const quality = isSeries ? "" : infoSpans.slice(1, -1).join(" ").trim();
 
   const tags = $(".tag-list .tag a");
   const genres: string[] = [];
@@ -416,6 +426,7 @@ export function parseFilmDetail(
   return {
     title,
     slug,
+    kind: isSeries ? "SERIES" : "FILM",
     url: detailUrl,
     poster,
     rating,

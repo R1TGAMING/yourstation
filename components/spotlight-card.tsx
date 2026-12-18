@@ -34,11 +34,11 @@ export function SpotlightCard({ item }: SpotlightCardProps) {
     </article>
   );
 
-  return item.category === "FILM" ? (
+  return item.category === "ANIME" ? (
+    body
+  ) : (
     <Link href={`/title/${item.slug}`} className="block focus-visible:outline-none">
       {body}
     </Link>
-  ) : (
-    body
   );
 }
