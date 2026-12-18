@@ -12,6 +12,24 @@ export async function fetchSeries(): Promise<Series[]> {
   return fetchMediaList("/api/series", "Gagal mengambil daftar series");
 }
 
+export async function fetchFeaturedSeries(): Promise<Series[]> {
+  return fetchMediaList(
+    "/api/series/featured",
+    "Gagal mengambil series unggulan",
+  );
+}
+
+export async function fetchPopularSeries(): Promise<Series[]> {
+  return fetchMediaList("/api/series/popular", "Gagal mengambil series populer");
+}
+
+export async function fetchRecommendedSeries(): Promise<Series[]> {
+  return fetchMediaList(
+    "/api/series/recommended",
+    "Gagal mengambil rekomendasi series",
+  );
+}
+
 export async function searchSeries(
   query: string,
   page = 1,
