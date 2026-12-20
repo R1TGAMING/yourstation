@@ -4,11 +4,13 @@ import { useMemo, useState } from "react";
 import { PosterCard } from "@/components/poster-card";
 import { SearchFilters } from "@/components/search-filters";
 import { SearchResultsSkeleton } from "@/components/search-results-skeleton";
-import { seedTitles } from "@/lib/catalog";
+import { animeToTitle } from "@/lib/anime";
 import { filmToTitle } from "@/lib/film";
 import { seriesToTitle } from "@/lib/series";
 import { filterTitles, type CategoryFilter } from "@/lib/search";
 import {
+  useAnime,
+  useAnimeSearch,
   useFilmSearch,
   useFilms,
   useSeries,
@@ -33,54 +35,81 @@ export function SearchResultsView({ query, category }: SearchResultsViewProps) {
   const page = pageState.key === resultKey ? pageState.page : 1;
 
   const isSeriesSearch = hasQuery && category === "SERIES";
+  const isAnimeSearch = hasQuery && category === "ANIME";
   const isGlobalSearch = hasQuery && category === "ALL";
   const catalogFilms = useFilms(!hasQuery);
   const catalogSeries = useSeries(!hasQuery);
+  const catalogAnime = useAnime(!hasQuery);
   const filmSearch = useFilmSearch(
     trimmedQuery,
     page,
-    hasQuery && !isSeriesSearch,
+    hasQuery && !isSeriesSearch && !isAnimeSearch,
   );
   const seriesSearch = useSeriesSearch(trimmedQuery, page, isSeriesSearch);
   const globalSeriesSearch = useSeriesSearch(trimmedQuery, page, isGlobalSearch);
+  const animeSearch = useAnimeSearch(
+    trimmedQuery,
+    page,
+    isAnimeSearch || isGlobalSearch,
+  );
 
   const catalogStatus =
-    catalogFilms.status === "loading" || catalogSeries.status === "loading"
+    catalogFilms.status === "loading" ||
+    catalogSeries.status === "loading" ||
+    catalogAnime.status === "loading"
       ? "loading"
-      : catalogFilms.status === "error" || catalogSeries.status === "error"
+      : catalogFilms.status === "error" ||
+          catalogSeries.status === "error" ||
+          catalogAnime.status === "error"
         ? "error"
         : "ready";
-  const catalogError = catalogFilms.error ?? catalogSeries.error;
+  const catalogError =
+    catalogFilms.error ?? catalogSeries.error ?? catalogAnime.error;
 
+  const globalStatuses = [
+    filmSearch.status,
+    globalSeriesSearch.status,
+    animeSearch.status,
+  ];
   const activeStatus = !hasQuery
     ? catalogStatus
-      : isSeriesSearch
-        ? seriesSearch.status
+    : isSeriesSearch
+      ? seriesSearch.status
+      : isAnimeSearch
+        ? animeSearch.status
         : isGlobalSearch
-          ? filmSearch.status === "error" || globalSeriesSearch.status === "error"
+          ? globalStatuses.includes("error")
             ? "error"
-            : filmSearch.status === "ready" && globalSeriesSearch.status === "ready"
+            : globalStatuses.every((value) => value === "ready")
               ? "ready"
               : "loading"
           : filmSearch.status;
   const error = !hasQuery
     ? catalogError
-      : isSeriesSearch
-        ? seriesSearch.error
+    : isSeriesSearch
+      ? seriesSearch.error
+      : isAnimeSearch
+        ? animeSearch.error
         : isGlobalSearch
-          ? filmSearch.error ?? globalSeriesSearch.error
+          ? filmSearch.error ??
+            globalSeriesSearch.error ??
+            animeSearch.error
           : filmSearch.error;
 
   const results = useMemo(() => {
     if (!hasQuery) {
-      if (catalogFilms.status !== "ready" || catalogSeries.status !== "ready") {
+      if (
+        catalogFilms.status !== "ready" ||
+        catalogSeries.status !== "ready" ||
+        catalogAnime.status !== "ready"
+      ) {
         return [];
       }
       return filterTitles(
         [
           ...catalogFilms.films.map(filmToTitle),
           ...catalogSeries.series.map(seriesToTitle),
-          ...seedTitles,
+          ...catalogAnime.anime.map(animeToTitle),
         ],
         trimmedQuery,
         category,
@@ -92,13 +121,24 @@ export function SearchResultsView({ query, category }: SearchResultsViewProps) {
       return seriesSearch.series.map(seriesToTitle);
     }
 
+    if (isAnimeSearch) {
+      if (animeSearch.status !== "ready") return [];
+      return animeSearch.anime.map(animeToTitle);
+    }
+
     if (isGlobalSearch) {
-      if (filmSearch.status !== "ready" || globalSeriesSearch.status !== "ready") return [];
+      if (
+        filmSearch.status !== "ready" ||
+        globalSeriesSearch.status !== "ready" ||
+        animeSearch.status !== "ready"
+      ) {
+        return [];
+      }
       return filterTitles(
         [
           ...filmSearch.films.map(filmToTitle),
           ...globalSeriesSearch.series.map(seriesToTitle),
-          ...(page > 1 ? [] : seedTitles),
+          ...animeSearch.anime.map(animeToTitle),
         ],
         trimmedQuery,
         category,
@@ -106,15 +146,15 @@ export function SearchResultsView({ query, category }: SearchResultsViewProps) {
     }
 
     if (filmSearch.status !== "ready") return [];
-    const seeds = page > 1 ? [] : seedTitles;
     return filterTitles(
-      [...filmSearch.films.map(filmToTitle), ...seeds],
+      filmSearch.films.map(filmToTitle),
       trimmedQuery,
       category,
     );
   }, [
     hasQuery,
     isSeriesSearch,
+    isAnimeSearch,
     isGlobalSearch,
     filmSearch.films,
     filmSearch.status,
@@ -122,43 +162,60 @@ export function SearchResultsView({ query, category }: SearchResultsViewProps) {
     seriesSearch.status,
     globalSeriesSearch.series,
     globalSeriesSearch.status,
+    animeSearch.anime,
+    animeSearch.status,
     catalogFilms.films,
     catalogFilms.status,
     catalogSeries.series,
     catalogSeries.status,
-    page,
+    catalogAnime.anime,
+    catalogAnime.status,
     trimmedQuery,
     category,
   ]);
 
   const totalPages = !hasQuery
     ? 1
-      : isSeriesSearch
-        ? seriesSearch.status === "ready"
-          ? seriesSearch.totalPages
+    : isSeriesSearch
+      ? seriesSearch.status === "ready"
+        ? seriesSearch.totalPages
+        : 1
+      : isAnimeSearch
+        ? animeSearch.status === "ready"
+          ? animeSearch.totalPages
           : 1
         : isGlobalSearch
-          ? Math.max(filmSearch.totalPages, globalSeriesSearch.totalPages)
+          ? Math.max(
+              filmSearch.totalPages,
+              globalSeriesSearch.totalPages,
+              animeSearch.totalPages,
+            )
           : filmSearch.status === "ready"
-          ? filmSearch.totalPages
-          : 1;
+            ? filmSearch.totalPages
+            : 1;
 
   const loadingText = !hasQuery
-    ? "Memuat daftar film dan series…"
+    ? "Memuat daftar film, series, dan anime…"
     : isSeriesSearch
       ? "Mencari series di LK21…"
-      : isGlobalSearch
-        ? "Mencari film dan series…"
-        : "Mencari film di LK21…";
+      : isAnimeSearch
+        ? "Mencari anime di Samehadaku…"
+        : isGlobalSearch
+          ? "Mencari film, series, dan anime…"
+          : "Mencari film di LK21…";
   const errorHeading = !hasQuery
     ? catalogFilms.error
       ? "Gagal memuat film"
-      : "Gagal memuat series"
+      : catalogSeries.error
+        ? "Gagal memuat series"
+        : "Gagal memuat anime"
     : isSeriesSearch
       ? "Gagal mencari series"
-      : isGlobalSearch
-        ? "Gagal mencari tayangan"
-        : "Gagal mencari film";
+      : isAnimeSearch
+        ? "Gagal mencari anime"
+        : isGlobalSearch
+          ? "Gagal mencari tayangan"
+          : "Gagal mencari film";
 
   // Provider totalPages is for the mixed movie+series payload, so a series
   // search page can be empty. Keep pagination visible on empty pages so
@@ -214,7 +271,7 @@ export function SearchResultsView({ query, category }: SearchResultsViewProps) {
         <>
           <div className="grid grid-cols-2 items-stretch gap-gutter-lg sm:grid-cols-4 lg:grid-cols-7">
             {results.map((item) => (
-              <PosterCard key={item.slug} item={item} />
+              <PosterCard key={`${item.category}-${item.slug}`} item={item} />
             ))}
           </div>
           {paginationNav}

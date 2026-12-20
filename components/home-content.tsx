@@ -7,13 +7,16 @@ import { PosterShelf } from "@/components/poster-shelf";
 import { RankedShelf } from "@/components/ranked-shelf";
 import { SpotlightRow } from "@/components/spotlight-row";
 import { Skeleton } from "@/components/ui/skeleton";
-import { seedTitles, titlesByCategory } from "@/lib/catalog";
+import { animeToTitle } from "@/lib/anime";
 import { buildHeroSlides, filmToTitle } from "@/lib/film";
 import { seriesToTitle } from "@/lib/series";
 import {
+  useFeaturedAnime,
   useFeaturedSeries,
   useFilms,
+  usePopularAnime,
   usePopularSeries,
+  useRecommendedAnime,
   useRecommendedSeries,
 } from "@/hooks/use-catalog";
 
@@ -26,20 +29,36 @@ export function HomeContent() {
   const featured = useFeaturedSeries();
   const popular = usePopularSeries();
   const recommended = useRecommendedSeries();
+  const animeFeatured = useFeaturedAnime();
+  const animePopular = usePopularAnime();
+  const animeRecommended = useRecommendedAnime();
 
   const status =
     filmStatus === "loading" ||
     featured.status === "loading" ||
     popular.status === "loading" ||
-    recommended.status === "loading"
+    recommended.status === "loading" ||
+    animeFeatured.status === "loading" ||
+    animePopular.status === "loading" ||
+    animeRecommended.status === "loading"
       ? "loading"
       : filmStatus === "error" ||
           featured.status === "error" ||
           popular.status === "error" ||
-          recommended.status === "error"
+          recommended.status === "error" ||
+          animeFeatured.status === "error" ||
+          animePopular.status === "error" ||
+          animeRecommended.status === "error"
         ? "error"
         : "ready";
-  const error = filmError ?? featured.error ?? popular.error ?? recommended.error;
+  const error =
+    filmError ??
+    featured.error ??
+    popular.error ??
+    recommended.error ??
+    animeFeatured.error ??
+    animePopular.error ??
+    animeRecommended.error;
 
   const catalog = useMemo(() => {
     const filmTitles = films
@@ -49,6 +68,14 @@ export function HomeContent() {
     const popularTitles = popular.series.slice(0, 14).map(seriesToTitle);
     const recommendedTitles = recommended.series.slice(0, 14).map(seriesToTitle);
     const seriesTitles = [...featuredTitles, ...popularTitles, ...recommendedTitles];
+    const animeFeaturedTitles = animeFeatured.anime.slice(0, 14).map(animeToTitle);
+    const animePopularTitles = animePopular.anime.slice(0, 14).map(animeToTitle);
+    const animeRecommendedTitles = animeRecommended.anime.slice(0, 14).map(animeToTitle);
+    const animeTitles = [
+      ...animeFeaturedTitles,
+      ...animePopularTitles,
+      ...animeRecommendedTitles,
+    ];
 
     return {
       heroSlides: buildHeroSlides(filmTitles),
@@ -57,10 +84,28 @@ export function HomeContent() {
       featuredShelf: featuredTitles,
       popularShelf: popularTitles,
       recommendedShelf: recommendedTitles,
+      animeFeaturedShelf: animeFeaturedTitles,
+      animePopularShelf: animePopularTitles,
+      animeRecommendedShelf: animeRecommendedTitles,
       spotlightTitles: filmTitles.slice(0, 3),
-      allTitles: [...filmTitles, ...seriesTitles, ...seedTitles],
+      allTitles: Array.from(
+        new Map(
+          [...filmTitles, ...seriesTitles, ...animeTitles].map((item) => [
+            `${item.category}:${item.slug}`,
+            item,
+          ]),
+        ).values(),
+      ),
     };
-  }, [films, featured.series, popular.series, recommended.series]);
+  }, [
+    films,
+    featured.series,
+    popular.series,
+    recommended.series,
+    animeFeatured.anime,
+    animePopular.anime,
+    animeRecommended.anime,
+  ]);
 
   if (status === "loading") {
     return <HomeSkeleton />;
@@ -71,11 +116,21 @@ export function HomeContent() {
       <main id="beranda" className="flex flex-1 items-center justify-center px-gutter-lg py-section">
         <div className="rounded-lg border border-border-subtle bg-surface-elevated px-gutter-lg py-16 text-center">
           <p className="font-headline text-headline-md text-on-surface">
-            {filmError && (featured.error || popular.error || recommended.error)
+            {filmError &&
+            (featured.error ||
+              popular.error ||
+              recommended.error ||
+              animeFeatured.error ||
+              animePopular.error ||
+              animeRecommended.error)
               ? "Gagal memuat katalog"
               : filmError
                 ? "Gagal memuat film"
-                : "Gagal memuat series"}
+                : animeFeatured.error ||
+                    animePopular.error ||
+                    animeRecommended.error
+                  ? "Gagal memuat anime"
+                  : "Gagal memuat series"}
           </p>
           <p className="mt-gutter-sm font-body text-body-sm text-on-surface-muted">{error}</p>
         </div>
@@ -98,10 +153,22 @@ export function HomeContent() {
         <PosterShelf id="series-populer" heading="Series Populer" category="SERIES" items={catalog.popularShelf} />
         <PosterShelf id="series-rekomendasi" heading="Series Rekomendasi" category="SERIES" items={catalog.recommendedShelf} />
         <PosterShelf
+          id="anime-terbaru"
+          heading="Anime Terbaru"
+          category="ANIME"
+          items={catalog.animeFeaturedShelf}
+        />
+        <PosterShelf
           id="anime-populer"
           heading="Anime Populer"
           category="ANIME"
-          items={titlesByCategory("ANIME")}
+          items={catalog.animePopularShelf}
+        />
+        <PosterShelf
+          id="anime-rating"
+          heading="Anime Rating Tinggi"
+          category="ANIME"
+          items={catalog.animeRecommendedShelf}
         />
         <SpotlightRow items={catalog.spotlightTitles} />
         <CatalogSection items={catalog.allTitles} />
@@ -154,7 +221,9 @@ function HomeSkeleton() {
         <ShelfSkeleton heading="Series Unggulan" count={7} />
         <ShelfSkeleton heading="Series Populer" count={7} />
         <ShelfSkeleton heading="Series Rekomendasi" count={7} />
+        <ShelfSkeleton heading="Anime Terbaru" count={7} />
         <ShelfSkeleton heading="Anime Populer" count={7} />
+        <ShelfSkeleton heading="Anime Rating Tinggi" count={7} />
       </div>
     </main>
   );

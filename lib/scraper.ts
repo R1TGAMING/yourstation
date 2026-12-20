@@ -15,7 +15,7 @@ const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
 const REQUEST_TIMEOUT = 15000;
 
-function toNumber(value: string): number | null {
+export function toNumber(value: string): number | null {
   const parsed = Number.parseFloat(value);
   return Number.isFinite(parsed) ? parsed : null;
 }
@@ -34,7 +34,7 @@ function requestHeaders(referer?: string): HeadersInit {
   };
 }
 
-async function fetchHtml(url: string, referer?: string): Promise<string> {
+export async function fetchHtml(url: string, referer?: string): Promise<string> {
   const response = await fetch(url, {
     headers: requestHeaders(referer),
     cache: "no-store",

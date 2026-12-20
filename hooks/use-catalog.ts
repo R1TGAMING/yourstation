@@ -1,6 +1,14 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import {
+  fetchAnime,
+  fetchFeaturedAnime,
+  fetchPopularAnime,
+  fetchRecommendedAnime,
+  searchAnime,
+  type Anime,
+} from "@/lib/anime";
 import { fetchFilms, searchFilms, type Film } from "@/lib/film";
 import {
   fetchFeaturedSeries,
@@ -95,6 +103,42 @@ export function useRecommendedSeries(enabled = true) {
   return { status, series: items, error };
 }
 
+export function useAnime(enabled = true) {
+  const { status, items, error } = useMediaList(
+    fetchAnime,
+    enabled,
+    "Gagal mengambil daftar anime",
+  );
+  return { status, anime: items, error };
+}
+
+export function useFeaturedAnime(enabled = true) {
+  const { status, items, error } = useMediaList(
+    fetchFeaturedAnime,
+    enabled,
+    "Gagal mengambil anime unggulan",
+  );
+  return { status, anime: items, error };
+}
+
+export function usePopularAnime(enabled = true) {
+  const { status, items, error } = useMediaList(
+    fetchPopularAnime,
+    enabled,
+    "Gagal mengambil anime populer",
+  );
+  return { status, anime: items, error };
+}
+
+export function useRecommendedAnime(enabled = true) {
+  const { status, items, error } = useMediaList(
+    fetchRecommendedAnime,
+    enabled,
+    "Gagal mengambil rekomendasi anime",
+  );
+  return { status, anime: items, error };
+}
+
 type MediaSearchResult<T> = { items: T[]; page: number; totalPages: number };
 
 type MediaSearchFn<T> = (
@@ -126,6 +170,19 @@ async function searchSeriesMedia(
   const result = await searchSeries(query, page, signal);
   return {
     items: result.series,
+    page: result.page,
+    totalPages: result.totalPages,
+  };
+}
+
+async function searchAnimeMedia(
+  query: string,
+  page: number,
+  signal: AbortSignal,
+): Promise<MediaSearchResult<Anime>> {
+  const result = await searchAnime(query, page, signal);
+  return {
+    items: result.anime,
     page: result.page,
     totalPages: result.totalPages,
   };
@@ -221,4 +278,15 @@ export function useSeriesSearch(query: string, page: number, enabled = true) {
     "Gagal mencari series",
   );
   return { status, series: items, page: resultPage, totalPages, error };
+}
+
+export function useAnimeSearch(query: string, page: number, enabled = true) {
+  const { status, items, page: resultPage, totalPages, error } = useMediaSearch(
+    searchAnimeMedia,
+    query,
+    page,
+    enabled,
+    "Gagal mencari anime",
+  );
+  return { status, anime: items, page: resultPage, totalPages, error };
 }

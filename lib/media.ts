@@ -60,6 +60,7 @@ export function mediaToTitle(
   item: MediaItem,
   category: Category,
   fallbackSynopsis: string,
+  platform = "LK21",
 ): Title {
   const meta = [item.genres.join(", "), item.quality, item.duration]
     .filter(Boolean)
@@ -71,7 +72,7 @@ export function mediaToTitle(
     category,
     year: item.year ?? 0,
     rating: item.rating ?? 0,
-    platform: "LK21",
+    platform,
     access: "Gratis",
     synopsis: meta || fallbackSynopsis,
     poster: item.poster,

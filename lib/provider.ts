@@ -18,4 +18,11 @@ export const provider = {
       provider: "lk21",
     },
   ],
+  anime: [
+    {
+      name: "Samehadaku",
+      url: "https://samehadaku.li/",
+      provider: "samehadaku",
+    },
+  ],
 };

@@ -1,6 +1,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { Title } from "@/lib/catalog";
+import { animeDetailPath } from "@/lib/anime";
 import { categoryBadgeClass, platformLabel } from "@/lib/ui";
 
 type PosterCardProps = {
@@ -33,15 +34,14 @@ export function PosterCard({ item }: PosterCardProps) {
     </>
   );
 
+  const href =
+    item.category === "ANIME" ? animeDetailPath(item.slug) : `/title/${item.slug}`;
+
   return (
     <article className="group">
-      {item.category === "ANIME" ? (
-        body
-      ) : (
-        <Link href={`/title/${item.slug}`} className="block focus-visible:outline-none">
-          {body}
-        </Link>
-      )}
+      <Link href={href} className="block focus-visible:outline-none">
+        {body}
+      </Link>
     </article>
   );
 }
