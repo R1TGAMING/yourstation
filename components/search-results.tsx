@@ -33,6 +33,7 @@ export function SearchResultsView({ query, category }: SearchResultsViewProps) {
   const page = pageState.key === resultKey ? pageState.page : 1;
 
   const isSeriesSearch = hasQuery && category === "SERIES";
+  const isGlobalSearch = hasQuery && category === "ALL";
   const catalogFilms = useFilms(!hasQuery);
   const catalogSeries = useSeries(!hasQuery);
   const filmSearch = useFilmSearch(
@@ -41,6 +42,7 @@ export function SearchResultsView({ query, category }: SearchResultsViewProps) {
     hasQuery && !isSeriesSearch,
   );
   const seriesSearch = useSeriesSearch(trimmedQuery, page, isSeriesSearch);
+  const globalSeriesSearch = useSeriesSearch(trimmedQuery, page, isGlobalSearch);
 
   const catalogStatus =
     catalogFilms.status === "loading" || catalogSeries.status === "loading"
@@ -52,14 +54,22 @@ export function SearchResultsView({ query, category }: SearchResultsViewProps) {
 
   const activeStatus = !hasQuery
     ? catalogStatus
-    : isSeriesSearch
-      ? seriesSearch.status
-      : filmSearch.status;
+      : isSeriesSearch
+        ? seriesSearch.status
+        : isGlobalSearch
+          ? filmSearch.status === "error" || globalSeriesSearch.status === "error"
+            ? "error"
+            : filmSearch.status === "ready" && globalSeriesSearch.status === "ready"
+              ? "ready"
+              : "loading"
+          : filmSearch.status;
   const error = !hasQuery
     ? catalogError
-    : isSeriesSearch
-      ? seriesSearch.error
-      : filmSearch.error;
+      : isSeriesSearch
+        ? seriesSearch.error
+        : isGlobalSearch
+          ? filmSearch.error ?? globalSeriesSearch.error
+          : filmSearch.error;
 
   const results = useMemo(() => {
     if (!hasQuery) {
@@ -82,6 +92,19 @@ export function SearchResultsView({ query, category }: SearchResultsViewProps) {
       return seriesSearch.series.map(seriesToTitle);
     }
 
+    if (isGlobalSearch) {
+      if (filmSearch.status !== "ready" || globalSeriesSearch.status !== "ready") return [];
+      return filterTitles(
+        [
+          ...filmSearch.films.map(filmToTitle),
+          ...globalSeriesSearch.series.map(seriesToTitle),
+          ...(page > 1 ? [] : seedTitles),
+        ],
+        trimmedQuery,
+        category,
+      );
+    }
+
     if (filmSearch.status !== "ready") return [];
     const seeds = page > 1 ? [] : seedTitles;
     return filterTitles(
@@ -92,10 +115,13 @@ export function SearchResultsView({ query, category }: SearchResultsViewProps) {
   }, [
     hasQuery,
     isSeriesSearch,
+    isGlobalSearch,
     filmSearch.films,
     filmSearch.status,
     seriesSearch.series,
     seriesSearch.status,
+    globalSeriesSearch.series,
+    globalSeriesSearch.status,
     catalogFilms.films,
     catalogFilms.status,
     catalogSeries.series,
@@ -107,26 +133,32 @@ export function SearchResultsView({ query, category }: SearchResultsViewProps) {
 
   const totalPages = !hasQuery
     ? 1
-    : isSeriesSearch
-      ? seriesSearch.status === "ready"
-        ? seriesSearch.totalPages
-        : 1
-      : filmSearch.status === "ready"
-        ? filmSearch.totalPages
-        : 1;
+      : isSeriesSearch
+        ? seriesSearch.status === "ready"
+          ? seriesSearch.totalPages
+          : 1
+        : isGlobalSearch
+          ? Math.max(filmSearch.totalPages, globalSeriesSearch.totalPages)
+          : filmSearch.status === "ready"
+          ? filmSearch.totalPages
+          : 1;
 
   const loadingText = !hasQuery
     ? "Memuat daftar film dan series…"
     : isSeriesSearch
       ? "Mencari series di LK21…"
-      : "Mencari film di LK21…";
+      : isGlobalSearch
+        ? "Mencari film dan series…"
+        : "Mencari film di LK21…";
   const errorHeading = !hasQuery
     ? catalogFilms.error
       ? "Gagal memuat film"
       : "Gagal memuat series"
     : isSeriesSearch
       ? "Gagal mencari series"
-      : "Gagal mencari film";
+      : isGlobalSearch
+        ? "Gagal mencari tayangan"
+        : "Gagal mencari film";
 
   // Provider totalPages is for the mixed movie+series payload, so a series
   // search page can be empty. Keep pagination visible on empty pages so

@@ -2,7 +2,14 @@
 
 import { useEffect, useState } from "react";
 import { fetchFilms, searchFilms, type Film } from "@/lib/film";
-import { fetchSeries, searchSeries, type Series } from "@/lib/series";
+import {
+  fetchFeaturedSeries,
+  fetchPopularSeries,
+  fetchRecommendedSeries,
+  fetchSeries,
+  searchSeries,
+  type Series,
+} from "@/lib/series";
 
 type MediaListState<T> =
   | { status: "loading"; items: T[]; error: null }
@@ -57,6 +64,33 @@ export function useSeries(enabled = true) {
     fetchSeries,
     enabled,
     "Gagal mengambil daftar series",
+  );
+  return { status, series: items, error };
+}
+
+export function useFeaturedSeries(enabled = true) {
+  const { status, items, error } = useMediaList(
+    fetchFeaturedSeries,
+    enabled,
+    "Gagal mengambil series unggulan",
+  );
+  return { status, series: items, error };
+}
+
+export function usePopularSeries(enabled = true) {
+  const { status, items, error } = useMediaList(
+    fetchPopularSeries,
+    enabled,
+    "Gagal mengambil series populer",
+  );
+  return { status, series: items, error };
+}
+
+export function useRecommendedSeries(enabled = true) {
+  const { status, items, error } = useMediaList(
+    fetchRecommendedSeries,
+    enabled,
+    "Gagal mengambil rekomendasi series",
   );
   return { status, series: items, error };
 }
