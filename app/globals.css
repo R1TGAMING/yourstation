@@ -100,7 +100,27 @@
     to { opacity: 1; transform: translateX(0) scale(1.08); }
   }
 
+  .drawer-overlay-enter {
+    animation: drawer-overlay-fade 200ms ease-out both;
+  }
+
+  .drawer-panel-enter {
+    animation: drawer-slide-in 250ms ease-out both;
+  }
+
+  @keyframes drawer-overlay-fade {
+    from { opacity: 0; }
+    to { opacity: 1; }
+  }
+
+  @keyframes drawer-slide-in {
+    from { transform: translateX(-100%); }
+    to { transform: translateX(0); }
+  }
+
   @media (prefers-reduced-motion: reduce) {
+    .drawer-overlay-enter,
+    .drawer-panel-enter,
     .hero-slide-enter-left,
     .hero-slide-enter-right {
       animation: none;
