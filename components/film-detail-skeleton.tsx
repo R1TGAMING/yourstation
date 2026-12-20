@@ -55,11 +55,13 @@ export function FilmDetailSkeleton() {
               ))}
             </div>
 
-            <div className="flex flex-col gap-gutter-md pt-gutter-sm">
-              <h2 className="font-headline text-headline-md text-on-surface">
-                Tonton di Platform Resmi
-              </h2>
-              <Skeleton className="h-[72px] w-full rounded" />
+            <div className="flex flex-col gap-gutter-md">
+              <Skeleton className="h-6 w-24 rounded-md" />
+              <div className="grid grid-cols-2 gap-gutter-sm sm:grid-cols-3 lg:grid-cols-4">
+                {Array.from({ length: 8 }).map((_, index) => (
+                  <Skeleton key={index} className="h-11 w-full rounded" />
+                ))}
+              </div>
             </div>
           </div>
         </div>

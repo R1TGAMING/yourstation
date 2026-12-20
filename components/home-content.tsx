@@ -71,7 +71,11 @@ export function HomeContent() {
       <main id="beranda" className="flex flex-1 items-center justify-center px-gutter-lg py-section">
         <div className="rounded-lg border border-border-subtle bg-surface-elevated px-gutter-lg py-16 text-center">
           <p className="font-headline text-headline-md text-on-surface">
-            {filmError ? "Gagal memuat film" : "Gagal memuat series"}
+            {filmError && (featured.error || popular.error || recommended.error)
+              ? "Gagal memuat katalog"
+              : filmError
+                ? "Gagal memuat film"
+                : "Gagal memuat series"}
           </p>
           <p className="mt-gutter-sm font-body text-body-sm text-on-surface-muted">{error}</p>
         </div>
