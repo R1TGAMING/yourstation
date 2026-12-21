@@ -2,13 +2,23 @@
 
 import { useMemo, useState } from "react";
 import { PlayIcon } from "@/components/icons";
+import type { Title } from "@/lib/catalog";
 import type { Episode } from "@/lib/film";
+import {
+  markEpisodeWatched,
+  recordLastWatched,
+  useWatchedEpisodes,
+  type EpisodeCategory,
+} from "@/lib/watch-history";
 
 type EpisodePickerProps = {
   episodes: Episode[];
+  category: EpisodeCategory;
+  item: Title;
 };
 
-export function EpisodePicker({ episodes }: EpisodePickerProps) {
+export function EpisodePicker({ episodes, category, item }: EpisodePickerProps) {
+  const watched = useWatchedEpisodes(category, item.slug);
   const seasons = useMemo(
     () => [...new Set(episodes.map((episode) => episode.season))].sort((a, b) => a - b),
     [episodes],
@@ -45,24 +55,36 @@ export function EpisodePicker({ episodes }: EpisodePickerProps) {
       </div>
 
       <ul className="grid grid-cols-2 gap-gutter-sm sm:grid-cols-3 lg:grid-cols-4" aria-label={`Episode season ${season}`}>
-        {current.map((episode) => (
-          <li key={episode.slug}>
-            <a
-              href={episode.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="group flex items-center gap-gutter-sm rounded border border-border-subtle bg-surface-elevated px-3 py-2.5 transition-colors duration-150 hover:border-border-strong hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-            >
-              <PlayIcon className="h-4 w-4 shrink-0 text-on-surface-muted" />
-              <span className="min-w-0 flex-1 truncate font-label text-label-md text-on-surface">
-                Episode {episode.number}
-              </span>
-              <span className="font-label text-label-sm text-on-surface-subtle transition-transform duration-150 group-hover:text-on-surface">
-                ↗
-              </span>
-            </a>
-          </li>
-        ))}
+        {current.map((episode) => {
+          const isWatched = watched.has(episode.slug);
+          return (
+            <li key={episode.slug}>
+              <a
+                href={episode.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                onClick={() => {
+                  markEpisodeWatched(category, item.slug, episode.slug);
+                  recordLastWatched(item);
+                }}
+                className={`group flex items-center gap-gutter-sm rounded border border-border-subtle px-3 py-2.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
+                  isWatched
+                    ? "bg-surface-elevated/50 opacity-60 hover:opacity-80"
+                    : "bg-surface-elevated hover:border-border-strong hover:bg-surface-hover"
+                }`}
+              >
+                <PlayIcon className="h-4 w-4 shrink-0 text-on-surface-muted" />
+                <span className="min-w-0 flex-1 truncate font-label text-label-md text-on-surface">
+                  Episode {episode.number}
+                </span>
+                {isWatched ? <span className="sr-only">, sudah ditonton</span> : null}
+                <span className="font-label text-label-sm text-on-surface-subtle transition-transform duration-150 group-hover:text-on-surface">
+                  ↗
+                </span>
+              </a>
+            </li>
+          );
+        })}
       </ul>
     </div>
   );

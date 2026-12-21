@@ -8,6 +8,7 @@ import { filmToTitle } from "@/lib/film";
 import { ProviderHttpError } from "@/lib/scraper";
 import { PosterShelf } from "@/components/poster-shelf";
 import { FilmStreamSkeleton } from "@/components/film-stream-skeleton";
+import { WatchTracker } from "@/components/watch-tracker";
 import { categoryBadgeClass } from "@/lib/ui";
 
 export const metadata: Metadata = {
@@ -65,6 +66,7 @@ async function FilmStreamContent({ slug, searchParams }: FilmStreamContentProps)
 
   return (
     <main aria-label="Tonton Film" className="flex-1">
+      <WatchTracker item={filmToTitle(detail)} />
       <div className="mx-auto flex max-w-[1200px] flex-col gap-gutter-xl px-gutter-lg py-gutter-xl lg:px-page-margin">
         <Link
           href={`/title/${encodeURIComponent(slug)}`}

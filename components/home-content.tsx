@@ -3,6 +3,7 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { CatalogSection } from "@/components/catalog-section";
 import { HeroSpotlight } from "@/components/hero-spotlight";
+import { LastWatchedShelf } from "@/components/last-watched-shelf";
 import { PosterShelf } from "@/components/poster-shelf";
 import { RankedShelf } from "@/components/ranked-shelf";
 import { SpotlightRow } from "@/components/spotlight-row";
@@ -150,6 +151,8 @@ export function HomeContent() {
       )}
 
       <div className="mx-auto flex max-w-[1440px] flex-col gap-section px-gutter-lg py-section lg:px-page-margin">
+        <LastWatchedShelf />
+
         {filmStatus === "ready" ? (
           <>
             <RankedShelf items={catalog.rankedTitles} />

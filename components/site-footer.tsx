@@ -12,7 +12,7 @@ export function SiteFooter() {
           </span>
         </div>
         <span className="font-body text-body-sm text-on-surface-muted">
-          Akses langsung tanpa login atau langganan.
+          v1.0.0
         </span>
       </div>
     </footer>

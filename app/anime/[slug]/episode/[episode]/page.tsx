@@ -21,6 +21,7 @@ import {
 import { ProviderHttpError } from "@/lib/scraper";
 import { AnimeEpisodeSkeleton } from "@/components/anime-episode-skeleton";
 import { PosterShelf } from "@/components/poster-shelf";
+import { WatchTracker } from "@/components/watch-tracker";
 import { categoryBadgeClass } from "@/lib/ui";
 
 export const metadata: Metadata = {
@@ -66,6 +67,7 @@ async function AnimeEpisodeContent({
       ? episodes[currentIndex + 1]
       : null;
   const episodeNumber = stream.episode ?? currentEpisode?.number ?? null;
+  const watchedEpisodeSlug = currentEpisode?.slug ?? episodeSlug;
 
   const recommendedItems = Array.from(
     new Map(
@@ -79,6 +81,10 @@ async function AnimeEpisodeContent({
 
   return (
     <main aria-label="Tonton Anime" className="flex-1">
+      <WatchTracker
+        item={animeToTitle(detail)}
+        episode={{ category: "ANIME", episodeSlug: watchedEpisodeSlug }}
+      />
       <div className="mx-auto flex max-w-[1200px] flex-col gap-gutter-xl px-gutter-lg py-gutter-xl lg:px-page-margin">
         <Link
           href={`${animeDetailPath(detail.slug)}#daftar-episode`}

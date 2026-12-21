@@ -4,10 +4,13 @@ import { notFound } from "next/navigation";
 import Image from "next/image";
 import Link from "next/link";
 import { scrapeDetailBySlug } from "@/lib/lk21";
+import { filmToTitle } from "@/lib/film";
+import { seriesToTitle } from "@/lib/series";
 import { ProviderHttpError } from "@/lib/scraper";
 import { PlayIcon } from "@/components/icons";
 import { FilmDetailSkeleton } from "@/components/film-detail-skeleton";
 import { EpisodePicker } from "@/components/episode-picker";
+import { TrackedExternalLink } from "@/components/tracked-external-link";
 import { categoryBadgeClass } from "@/lib/ui";
 
 export const metadata: Metadata = {
@@ -215,15 +218,14 @@ async function FilmDetailContent({ slug }: DetailPageProps) {
                     const className =
                       "group flex flex-wrap items-center justify-between gap-gutter-md rounded border border-border-subtle bg-surface-elevated px-gutter-xl py-gutter-lg transition-colors duration-150 hover:border-border-strong hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex-nowrap";
                     return providerLink.external ? (
-                      <a
+                      <TrackedExternalLink
                         key={providerLink.name}
                         href={providerLink.url}
-                        target="_blank"
-                        rel="noopener noreferrer"
+                        item={{ ...filmToTitle(detail), platform: providerLink.name }}
                         className={className}
                       >
                         {content}
-                      </a>
+                      </TrackedExternalLink>
                     ) : (
                       <Link
                         key={providerLink.name}
@@ -237,7 +239,11 @@ async function FilmDetailContent({ slug }: DetailPageProps) {
                 </div>
               </div>
             ) : detail.episodes.length > 0 ? (
-              <EpisodePicker episodes={detail.episodes} />
+              <EpisodePicker
+                episodes={detail.episodes}
+                category="SERIES"
+                item={seriesToTitle(detail)}
+              />
             ) : (
               <div className="flex flex-col gap-gutter-md pt-gutter-sm">
                 <h2 className="font-headline text-headline-md text-on-surface">

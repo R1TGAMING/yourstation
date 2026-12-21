@@ -11,8 +11,9 @@ import {
 } from "@/lib/samehadaku";
 import { ProviderHttpError } from "@/lib/scraper";
 import { PlayIcon } from "@/components/icons";
+import { AnimeEpisodeList } from "@/components/anime-episode-list";
 import { FilmDetailSkeleton } from "@/components/film-detail-skeleton";
-import { animeEpisodePath } from "@/lib/anime";
+import { animeToTitle } from "@/lib/anime";
 import { categoryBadgeClass } from "@/lib/ui";
 
 export const metadata: Metadata = {
@@ -188,33 +189,10 @@ async function AnimeDetailContent({ slug }: DetailPageProps) {
                 <h2 className="font-headline text-headline-md text-on-surface">
                   Daftar Episode
                 </h2>
-                <ul
-                  className="grid grid-cols-2 gap-gutter-sm sm:grid-cols-3 lg:grid-cols-4"
-                  aria-label="Daftar episode"
-                >
-                  {[...detail.episodes]
-                    .sort((a, b) => b.number - a.number)
-                    .map((episode) => (
-                      <li key={episode.slug}>
-                        <Link
-                          href={animeEpisodePath(detail.slug, episode.slug)}
-                          title={episode.title}
-                          className="group flex w-full items-center gap-gutter-sm rounded border border-border-subtle bg-surface-elevated px-3 py-2.5 text-on-surface-muted transition-colors duration-150 hover:border-border-strong hover:bg-surface-hover hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
-                        >
-                          <PlayIcon className="h-4 w-4 shrink-0" />
-                          <span className="min-w-0 flex-1 truncate font-label text-label-md text-on-surface">
-                            Episode {episode.number}
-                          </span>
-                          <span
-                            className="font-label text-label-sm text-on-surface-subtle transition-colors duration-150 group-hover:text-on-surface"
-                            aria-hidden="true"
-                          >
-                            →
-                          </span>
-                        </Link>
-                      </li>
-                    ))}
-                </ul>
+                <AnimeEpisodeList
+                  anime={animeToTitle(detail)}
+                  episodes={detail.episodes}
+                />
               </div>
             ) : (
               <div className="flex flex-col gap-gutter-md pt-gutter-sm">
