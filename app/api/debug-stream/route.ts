@@ -5,6 +5,8 @@ import {
   playMovieBoxEpisode,
 } from "@/lib/moviebox";
 
+export const preferredRegion = "sin1";
+
 export async function GET(request: Request): Promise<Response> {
   await connection();
   const params = new URL(request.url).searchParams;
