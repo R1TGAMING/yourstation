@@ -3,6 +3,7 @@ import { Suspense } from "react";
 import { Inter, JetBrains_Mono, Plus_Jakarta_Sans } from "next/font/google";
 import { SiteFooter } from "@/components/site-footer";
 import { SiteHeader } from "@/components/site-header";
+import { Analytics } from "@vercel/analytics/next"
 import "./globals.css";
 
 const jakarta = Plus_Jakarta_Sans({
@@ -36,6 +37,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       className={`${jakarta.variable} ${inter.variable} ${jetbrains.variable}`}
     >
       <body className="bg-surface text-on-surface font-body antialiased selection:bg-primary selection:text-on-primary">
+        <Analytics />
         <div className="flex min-h-screen flex-col bg-surface">
           <Suspense fallback={<div className="h-16 border-b border-border-subtle bg-surface" />}>
             <SiteHeader />
