@@ -40,6 +40,12 @@ function firstValue(value: string | string[] | undefined): string | undefined {
   return Array.isArray(value) ? value[0] : value;
 }
 
+function captionLabel(caption: { lan: string; lanName: string }): string {
+  if (caption.lan === "id" || caption.lan === "in_id") return "Indonesia";
+  if (caption.lan === "en") return "Inggris";
+  return caption.lanName;
+}
+
 function positiveInt(value: string | undefined): number | undefined {
   if (!value) return undefined;
   const parsed = Number.parseInt(value, 10);
@@ -167,12 +173,13 @@ async function SeriesStreamContent({ slug, searchParams }: SeriesStreamContentPr
               className="absolute inset-0 h-full w-full bg-black"
             >
               <source src={streamSrc} />
-              {data.captions.map((caption) => (
+              {data.captions.map((caption, index) => (
                 <track
                   key={caption.lan}
                   kind="subtitles"
-                  label={caption.lanName}
-                  srcLang={caption.lan}
+                  label={captionLabel(caption)}
+                  srcLang={caption.lan === "in_id" ? "id" : caption.lan}
+                  default={index === 0}
                   src={`/api/series/caption?${new URLSearchParams({
                     subjectId,
                     detailPath: detail.slug,

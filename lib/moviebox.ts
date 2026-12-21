@@ -587,9 +587,16 @@ export async function getMovieBoxSeriesStream(
     episode,
     streams,
   )
-    .then((list) =>
-      list.filter((caption) => caption.lan === "id" || caption.lan === "en"),
-    )
+    .then((list) => {
+      const preferred = list.filter((caption) =>
+        ["id", "in_id", "en"].includes(caption.lan),
+      );
+      return preferred.sort((a, b) => {
+        const rank = (lan: string) =>
+          lan === "id" || lan === "in_id" ? 0 : lan === "en" ? 1 : 2;
+        return rank(a.lan) - rank(b.lan);
+      });
+    })
     .catch(() => []);
 
   return {

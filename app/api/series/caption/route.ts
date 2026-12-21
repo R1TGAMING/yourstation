@@ -32,7 +32,7 @@ export async function GET(request: Request): Promise<Response> {
     se < 1 ||
     !Number.isFinite(ep) ||
     ep < 1 ||
-    !/^[a-zA-Z-]{2,10}$/.test(lang)
+    !/^[a-zA-Z_-]{2,15}$/.test(lang)
   ) {
     return new Response("Permintaan subtitle tidak valid", { status: 400 });
   }
