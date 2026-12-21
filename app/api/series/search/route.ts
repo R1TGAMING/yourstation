@@ -1,6 +1,6 @@
 import { connection } from "next/server";
 import { apiResponse } from "@/lib/api-response";
-import { searchLk21Series } from "@/lib/lk21";
+import { searchMovieBoxSeries } from "@/lib/moviebox";
 
 function parsePage(value: string | null): number {
   const parsed = Number.parseInt(value ?? "1", 10);
@@ -17,7 +17,7 @@ export async function GET(request: Request) {
 
   const page = parsePage(params.get("page"));
   try {
-    const result = await searchLk21Series(query, page);
+    const result = await searchMovieBoxSeries(query, page);
     return apiResponse(200, "Berhasil mencari series", result.films, {
       page: result.page,
       totalPages: result.totalPages,

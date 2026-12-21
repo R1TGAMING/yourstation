@@ -1,0 +1,603 @@
+import type { Film, FilmDetail, Episode } from "@/lib/film";
+import { ProviderHttpError } from "@/lib/scraper";
+
+const BASE_URL = "https://movieboxhd.net";
+const HOST = "movieboxhd.net";
+const USER_AGENT =
+  "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36";
+
+export const MOVIEBOX_USER_AGENT = USER_AGENT;
+const REQUEST_TIMEOUT = 15000;
+const TOKEN_TTL = 30 * 60 * 1000;
+const PLAY_CACHE_TTL = 60 * 1000;
+const SERIES_SUBJECT_TYPE = 2;
+
+type MbCover = { url?: unknown } | string | null;
+
+type MbItem = {
+  subjectId?: unknown;
+  subjectType?: unknown;
+  title?: unknown;
+  description?: unknown;
+  releaseDate?: unknown;
+  duration?: unknown;
+  genre?: unknown;
+  cover?: MbCover;
+  countryName?: unknown;
+  imdbRatingValue?: unknown;
+  imdbRatingCount?: unknown;
+  detailPath?: unknown;
+  updateInfo?: { maxEp?: unknown; maxSe?: unknown } | null;
+};
+
+type MbStar = {
+  name?: unknown;
+  character?: unknown;
+  staffType?: unknown;
+};
+
+type MbSeason = {
+  se?: unknown;
+  maxEp?: unknown;
+};
+
+type MbPlayStream = {
+  id?: unknown;
+  format?: unknown;
+  resolutions?: unknown;
+  size?: unknown;
+  url?: unknown;
+};
+
+type MbPlayData = {
+  streams?: MbPlayStream[];
+};
+
+type MbCaption = {
+  id?: unknown;
+  lan?: unknown;
+  lanName?: unknown;
+  url?: unknown;
+};
+
+export type MovieBoxStream = {
+  id: string;
+  format: string;
+  resolution: string;
+  url: string;
+};
+
+export type MovieBoxCaption = {
+  lan: string;
+  lanName: string;
+  url: string;
+};
+
+export type MovieBoxSeriesStream = {
+  subjectId: string;
+  detail: FilmDetail;
+  season: number;
+  episode: number;
+  streams: MovieBoxStream[];
+  captions: { lan: string; lanName: string }[];
+};
+
+let tokenCache: { token: string; expiresAt: number } | null = null;
+const playCache = new Map<
+  string,
+  { expiresAt: number; streams: MovieBoxStream[] }
+>();
+
+function baseHeaders(extra: Record<string, string> = {}): Record<string, string> {
+  return {
+    Accept: "application/json",
+    "Content-Type": "application/json",
+    "User-Agent": USER_AGENT,
+    "X-Client-Info": JSON.stringify({ timezone: "Asia/Jakarta" }),
+    "X-Request-Lang": "en",
+    "X-No-High-Risk-Restrict": "0",
+    Origin: BASE_URL,
+    Referer: `${BASE_URL}/`,
+    ...extra,
+  };
+}
+
+function text(value: unknown): string {
+  return typeof value === "string" ? value.trim() : "";
+}
+
+function decodeEntities(value: string): string {
+  return value
+    .replace(/&#x27;|&#39;|&apos;/g, "'")
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
+function toNumberOrNull(value: unknown): number | null {
+  const parsed =
+    typeof value === "number"
+      ? value
+      : typeof value === "string"
+        ? Number.parseFloat(value)
+        : Number.NaN;
+  return Number.isFinite(parsed) ? parsed : null;
+}
+
+function toInteger(value: unknown, fallback = 0): number {
+  const parsed = toNumberOrNull(value);
+  return parsed === null ? fallback : Math.trunc(parsed);
+}
+
+function yearOf(value: unknown): number | null {
+  const match = text(value).match(/^(\d{4})/);
+  return match ? Number(match[1]) : null;
+}
+
+function posterOf(cover: MbCover | undefined): string {
+  if (typeof cover === "string") return cover.trim();
+  if (cover && typeof cover === "object") return text(cover.url);
+  return "";
+}
+
+function genresOf(genre: unknown): string[] {
+  return text(genre)
+    .split(",")
+    .map((value) => value.trim())
+    .filter(Boolean);
+}
+
+function seasonDuration(item: MbItem): string {
+  const maxSe = toInteger(item.updateInfo?.maxSe);
+  return maxSe > 0 ? `${maxSe} Season` : "";
+}
+
+function toFilm(raw: MbItem): Film | null {
+  const detailPath = text(raw.detailPath);
+  const title = text(raw.title);
+  if (!detailPath || !title) return null;
+  const rating = toNumberOrNull(raw.imdbRatingValue);
+  return {
+    title,
+    slug: detailPath,
+    url: `${BASE_URL}/movies/${encodeURIComponent(detailPath)}`,
+    poster: posterOf(raw.cover),
+    rating: rating === null ? null : Math.round(rating * 10) / 10,
+    year: yearOf(raw.releaseDate),
+    quality: "",
+    duration: seasonDuration(raw),
+    genres: genresOf(raw.genre),
+  };
+}
+
+function toSeriesList(items: MbItem[] | undefined): Film[] {
+  return (items ?? []).flatMap((item) => {
+    if (toInteger(item.subjectType) !== SERIES_SUBJECT_TYPE) return [];
+    const film = toFilm(item);
+    return film ? [film] : [];
+  });
+}
+
+function dedupeFilms(films: Film[]): Film[] {
+  const seen = new Set<string>();
+  return films.filter((film) => {
+    if (seen.has(film.slug)) return false;
+    seen.add(film.slug);
+    return true;
+  });
+}
+
+async function ensureToken(force = false): Promise<string> {
+  if (!force && tokenCache && Date.now() < tokenCache.expiresAt) {
+    return tokenCache.token;
+  }
+
+  const response = await fetch(`${BASE_URL}/wefeed-h5api-bff/home?host=${HOST}`, {
+    headers: baseHeaders(),
+    cache: "no-store",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT),
+  });
+
+  let token = "";
+  const xUser = response.headers.get("x-user");
+  if (xUser) {
+    try {
+      const parsed = JSON.parse(xUser) as { token?: unknown };
+      token = text(parsed.token);
+    } catch {
+      token = "";
+    }
+  }
+  if (!token) {
+    const setCookie = response.headers.get("set-cookie") ?? "";
+    const match = setCookie.match(/token=([^;]+)/);
+    if (match) token = match[1];
+  }
+  if (!token) {
+    throw new ProviderHttpError(response.ok ? 502 : response.status);
+  }
+
+  tokenCache = { token, expiresAt: Date.now() + TOKEN_TTL };
+  return token;
+}
+
+async function api<T>(
+  path: string,
+  options: RequestInit = {},
+  retry = true,
+): Promise<T> {
+  const token = await ensureToken();
+  const response = await fetch(`${BASE_URL}${path}`, {
+    ...options,
+    headers: baseHeaders({
+      Authorization: `Bearer ${token}`,
+      Cookie: `token=${token}`,
+      ...(options.headers as Record<string, string> | undefined),
+    }),
+    cache: "no-store",
+    signal: AbortSignal.timeout(REQUEST_TIMEOUT),
+  });
+
+  let payload: { code?: unknown; data?: unknown };
+  try {
+    payload = (await response.json()) as { code?: unknown; data?: unknown };
+  } catch {
+    throw new ProviderHttpError(response.status || 502);
+  }
+
+  if (response.status === 401 || payload.code === 401) {
+    if (retry) {
+      tokenCache = null;
+      return api<T>(path, options, false);
+    }
+    throw new ProviderHttpError(401);
+  }
+  if (response.status === 404 || payload.code === 404) {
+    throw new ProviderHttpError(404);
+  }
+  if (!response.ok || payload.code !== 0) {
+    throw new ProviderHttpError(response.status || 502);
+  }
+  return payload.data as T;
+}
+
+async function fetchTrendingSeries(perPage: number): Promise<Film[]> {
+  const data = await api<{ subjectList?: MbItem[] }>(
+    `/wefeed-h5api-bff/subject/trending?page=1&perPage=${perPage}`,
+  );
+  return toSeriesList(data.subjectList);
+}
+
+async function fetchPopularSeries(): Promise<Film[]> {
+  try {
+    const data = await api<{
+      operatingList?: { type?: unknown; title?: unknown; subjects?: MbItem[] }[];
+    }>(`/wefeed-h5api-bff/home?host=${HOST}`);
+    const films = (data.operatingList ?? [])
+      .filter(
+        (section) =>
+          text(section.type) === "SUBJECTS_MOVIE" &&
+          /trending drama/i.test(text(section.title)),
+      )
+      .flatMap((section) => toSeriesList(section.subjects));
+    const unique = dedupeFilms(films);
+    if (unique.length > 0) return unique.slice(0, 18);
+  } catch {
+    // fall back to everyone-search below
+  }
+  const data = await api<{
+    hot?: { category?: unknown; items?: MbItem[] }[];
+  }>("/wefeed-h5api-bff/subject/everyone-search");
+  const section = (data.hot ?? []).find((item) =>
+    /tv|series/i.test(text(item.category)),
+  );
+  return toSeriesList(section?.items);
+}
+
+async function fetchRecommendedSeries(): Promise<Film[]> {
+  const data = await api<{ items?: MbItem[] }>(
+    "/wefeed-h5api-bff/subject/filter",
+    {
+      method: "POST",
+      body: JSON.stringify({
+        page: 1,
+        perPage: 18,
+        channelId: SERIES_SUBJECT_TYPE,
+        sort: "ForYou",
+      }),
+    },
+  );
+  return toSeriesList(data.items);
+}
+
+export async function scrapeFeaturedSeries(): Promise<Film[]> {
+  return fetchTrendingSeries(18);
+}
+
+export async function scrapePopularSeries(): Promise<Film[]> {
+  return fetchPopularSeries();
+}
+
+export async function scrapeRecommendedSeries(): Promise<Film[]> {
+  return fetchRecommendedSeries();
+}
+
+export async function scrapeSeries(): Promise<Film[]> {
+  const [featured, popular, recommended] = await Promise.all([
+    scrapeFeaturedSeries(),
+    scrapePopularSeries(),
+    scrapeRecommendedSeries(),
+  ]);
+  return dedupeFilms([...featured, ...popular, ...recommended]);
+}
+
+export async function searchMovieBoxSeries(
+  query: string,
+  page: number,
+): Promise<{ films: Film[]; page: number; totalPages: number }> {
+  const keyword = query.trim();
+  if (!keyword) return { films: [], page: 1, totalPages: 0 };
+  const perPage = 18;
+  const data = await api<{
+    items?: MbItem[];
+    pager?: { page?: unknown; perPage?: unknown; totalCount?: unknown };
+  }>("/wefeed-h5api-bff/subject/search", {
+    method: "POST",
+    body: JSON.stringify({
+      keyword,
+      page,
+      perPage,
+      subjectType: SERIES_SUBJECT_TYPE,
+    }),
+  });
+  const currentPage = toInteger(data.pager?.page, page) || page;
+  const totalCount = toInteger(data.pager?.totalCount);
+  const totalPages =
+    totalCount > 0 ? Math.max(1, Math.ceil(totalCount / perPage)) : 1;
+  return {
+    films: dedupeFilms(toSeriesList(data.items)),
+    page: currentPage,
+    totalPages,
+  };
+}
+
+function buildEpisodes(slug: string, seasons: MbSeason[]): Episode[] {
+  return seasons.flatMap((season) => {
+    const seasonNumber = toInteger(season.se);
+    const maxEp = toInteger(season.maxEp);
+    if (seasonNumber <= 0 || maxEp <= 0) return [];
+    return Array.from({ length: maxEp }, (_, index) => {
+      const number = index + 1;
+      return {
+        season: seasonNumber,
+        number,
+        title: `Episode ${number}`,
+        slug: `s${seasonNumber}e${number}`,
+        url: `/series/${encodeURIComponent(slug)}/stream?season=${seasonNumber}&episode=${number}`,
+      };
+    });
+  });
+}
+
+async function fetchSeriesDetailBundle(
+  slug: string,
+): Promise<{ subjectId: string; detail: FilmDetail }> {
+  const data = await api<{
+    subject?: MbItem;
+    resource?: { seasons?: MbSeason[] };
+    stars?: MbStar[];
+  }>(`/wefeed-h5api-bff/detail?detailPath=${encodeURIComponent(slug)}`);
+  const subject = data.subject;
+  if (!subject || toInteger(subject.subjectType) !== SERIES_SUBJECT_TYPE) {
+    throw new ProviderHttpError(404);
+  }
+  const subjectId = text(subject.subjectId);
+  const detailPath = text(subject.detailPath) || slug;
+  const title = text(subject.title);
+  if (!subjectId || !title) throw new ProviderHttpError(404);
+
+  const rating = toNumberOrNull(subject.imdbRatingValue);
+  const stars = data.stars ?? [];
+  const directors = Array.from(
+    new Set(
+      stars
+        .filter((star) => toInteger(star.staffType) === 2)
+        .map((star) => decodeEntities(text(star.name)))
+        .filter(Boolean),
+    ),
+  );
+  const cast = Array.from(
+    new Set(
+      stars
+        .filter((star) => toInteger(star.staffType) === 1)
+        .map((star) => decodeEntities(text(star.name)))
+        .filter(Boolean),
+    ),
+  ).slice(0, 10);
+
+  const slugValue = detailPath;
+  const episodes = buildEpisodes(
+    slugValue,
+    Array.isArray(data.resource?.seasons) ? data.resource.seasons : [],
+  );
+
+  const recommendations = await api<{ items?: MbItem[] }>(
+    `/wefeed-h5api-bff/subject/detail-rec?subjectId=${encodeURIComponent(subjectId)}&page=1&perPage=14`,
+  )
+    .then((result) =>
+      toSeriesList(result.items).filter((item) => item.slug !== slugValue),
+    )
+    .catch(() => []);
+
+  const detail: FilmDetail = {
+    title,
+    slug: slugValue,
+    kind: "SERIES",
+    url: `${BASE_URL}/movies/${encodeURIComponent(detailPath)}`,
+    poster: posterOf(subject.cover),
+    rating: rating === null ? null : Math.round(rating * 10) / 10,
+    year: yearOf(subject.releaseDate),
+    quality: "",
+    duration: seasonDuration(subject),
+    genres: genresOf(subject.genre),
+    synopsis: decodeEntities(text(subject.description)),
+    country: text(subject.countryName),
+    directors,
+    cast,
+    votes: toNumberOrNull(subject.imdbRatingCount),
+    releaseDate: text(subject.releaseDate),
+    ratingAge: "",
+    episodes,
+    recommendations,
+  };
+
+  return { subjectId, detail };
+}
+
+export async function scrapeMovieBoxSeriesDetail(
+  slug: string,
+): Promise<FilmDetail> {
+  const { detail } = await fetchSeriesDetailBundle(slug);
+  return detail;
+}
+
+function refererFor(detailPath: string): string {
+  return `${BASE_URL}/movies/${detailPath}`;
+}
+
+async function fetchPlayStreams(
+  subjectId: string,
+  detailPath: string,
+  season: number,
+  episode: number,
+): Promise<MovieBoxStream[]> {
+  const key = `${subjectId}:${detailPath}:${season}:${episode}`;
+  const cached = playCache.get(key);
+  if (cached && cached.expiresAt > Date.now()) return cached.streams;
+
+  const params = new URLSearchParams({
+    subjectId,
+    se: String(season),
+    ep: String(episode),
+    detailPath,
+    streamSignType: "1",
+  });
+  const data = await api<MbPlayData>(
+    `/wefeed-h5api-bff/subject/play?${params}`,
+    { headers: { Referer: refererFor(detailPath) } },
+  );
+  const streams = (data.streams ?? []).flatMap((stream) => {
+    const url = text(stream.url);
+    if (!url) return [];
+    return [
+      {
+        id: text(stream.id),
+        format: text(stream.format) || "MP4",
+        resolution: text(stream.resolutions) || "360",
+        url,
+      },
+    ];
+  });
+  playCache.set(key, { expiresAt: Date.now() + PLAY_CACHE_TTL, streams });
+  if (playCache.size > 200) playCache.clear();
+  return streams;
+}
+
+async function fetchCaptionList(
+  subjectId: string,
+  detailPath: string,
+  season: number,
+  episode: number,
+  streams: MovieBoxStream[],
+): Promise<MovieBoxCaption[]> {
+  const first = streams[0];
+  if (!first?.id) return [];
+  const params = new URLSearchParams({
+    format: first.format,
+    id: first.id,
+    subjectId,
+  });
+  const data = await api<{ captions?: MbCaption[] }>(
+    `/wefeed-h5api-bff/subject/caption?${params}`,
+    { headers: { Referer: refererFor(detailPath) } },
+  );
+  return (data.captions ?? []).flatMap((caption) => {
+    const url = text(caption.url);
+    const lan = text(caption.lan);
+    if (!url || !lan) return [];
+    return [{ lan, lanName: text(caption.lanName) || lan, url }];
+  });
+}
+
+export async function playMovieBoxEpisode(
+  subjectId: string,
+  detailPath: string,
+  season: number,
+  episode: number,
+): Promise<MovieBoxStream[]> {
+  return fetchPlayStreams(subjectId, detailPath, season, episode);
+}
+
+export function movieBoxReferer(detailPath: string): string {
+  return refererFor(detailPath);
+}
+
+export async function findMovieBoxCaption(
+  subjectId: string,
+  detailPath: string,
+  season: number,
+  episode: number,
+  lang: string,
+): Promise<MovieBoxCaption | null> {
+  const streams = await fetchPlayStreams(subjectId, detailPath, season, episode);
+  const captions = await fetchCaptionList(
+    subjectId,
+    detailPath,
+    season,
+    episode,
+    streams,
+  );
+  return captions.find((caption) => caption.lan === lang) ?? null;
+}
+
+export async function getMovieBoxSeriesStream(
+  slug: string,
+  requestedSeason?: number,
+  requestedEpisode?: number,
+): Promise<MovieBoxSeriesStream> {
+  const { subjectId, detail } = await fetchSeriesDetailBundle(slug);
+  const target =
+    detail.episodes.find(
+      (item) =>
+        item.season === requestedSeason && item.number === requestedEpisode,
+    ) ??
+    detail.episodes[0] ?? {
+      season: requestedSeason && requestedSeason > 0 ? requestedSeason : 1,
+      number: requestedEpisode && requestedEpisode > 0 ? requestedEpisode : 1,
+    };
+  const season = target.season;
+  const episode = target.number;
+
+  const streams = await fetchPlayStreams(subjectId, detail.slug, season, episode);
+  const captions = await fetchCaptionList(
+    subjectId,
+    detail.slug,
+    season,
+    episode,
+    streams,
+  )
+    .then((list) =>
+      list.filter((caption) => caption.lan === "id" || caption.lan === "en"),
+    )
+    .catch(() => []);
+
+  return {
+    subjectId,
+    detail,
+    season,
+    episode,
+    streams,
+    captions: captions.map(({ lan, lanName }) => ({ lan, lanName })),
+  };
+}

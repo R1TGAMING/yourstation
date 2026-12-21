@@ -15,7 +15,7 @@ export const metadata: Metadata = {
   title: "Tonton Film — YourStation",
 };
 
-const SLUG_PATTERN = /^[a-z0-9-]+$/;
+const SLUG_PATTERN = /^[A-Za-z0-9-]+$/;
 
 type FilmStreamContentProps = {
   slug: string;

@@ -50,5 +50,10 @@ export async function searchSeries(
 }
 
 export function seriesToTitle(series: Series): Title {
-  return mediaToTitle(series, "SERIES", "Series pilihan dari LK21.");
+  return mediaToTitle(
+    series,
+    "SERIES",
+    "Series pilihan dari MovieBox HD.",
+    "MovieBox HD",
+  );
 }

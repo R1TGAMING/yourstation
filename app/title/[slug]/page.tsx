@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import Image from "next/image";
 import Link from "next/link";
 import { scrapeDetailBySlug } from "@/lib/lk21";
@@ -17,7 +18,7 @@ export const metadata: Metadata = {
   title: "Detail Tayangan — YourStation",
 };
 
-const SLUG_PATTERN = /^[a-z0-9-]+$/;
+const SLUG_PATTERN = /^[A-Za-z0-9-]+$/;
 
 type DetailPageProps = {
   slug: string;
@@ -32,6 +33,7 @@ function formatVotes(votes: number | null): string {
 }
 
 async function FilmDetailContent({ slug }: DetailPageProps) {
+  await connection();
 
   let detail;
   try {

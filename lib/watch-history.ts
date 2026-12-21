@@ -12,7 +12,7 @@ export type EpisodeCategory = Extract<Category, "ANIME" | "SERIES">;
 
 const fallbackPlatform: Record<Category, string> = {
   FILM: "MoviesTV",
-  SERIES: "LK21",
+  SERIES: "MovieBox HD",
   ANIME: "Samehadaku",
 };
 

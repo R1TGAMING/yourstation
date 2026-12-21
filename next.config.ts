@@ -17,6 +17,10 @@ const nextConfig: NextConfig = {
       },
       {
         protocol: "https",
+        hostname: "**.aoneroom.com",
+      },
+      {
+        protocol: "https",
         hostname: "image.tmdb.org",
       },
     ],

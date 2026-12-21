@@ -28,13 +28,10 @@ export const provider: {
   ],
   series: [
     {
-      name: "LK21",
-      url: "https://tv13.lk21official.cc/rekomendasi-film-pintar",
-      searchUrl: "https://tv13.lk21official.cc/search",
-      // Series pages 302 from the film host to a JS interstitial; this host
-      // serves the real detail markup and redirects on to a live mirror.
-      detailUrl: "https://dramamu.lk21.de",
-      provider: "lk21",
+      name: "MovieBox HD",
+      url: "https://movieboxhd.net/web/tv-series",
+      searchUrl: "https://movieboxhd.net/web/search-result",
+      provider: "moviebox",
     },
   ],
   anime: [

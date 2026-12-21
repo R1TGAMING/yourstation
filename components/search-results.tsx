@@ -197,7 +197,7 @@ export function SearchResultsView({ query, category }: SearchResultsViewProps) {
   const loadingText = !hasQuery
     ? "Memuat daftar film, series, dan anime…"
     : isSeriesSearch
-      ? "Mencari series di LK21…"
+      ? "Mencari series di MovieBox HD…"
       : isAnimeSearch
         ? "Mencari anime di Samehadaku…"
         : isGlobalSearch
