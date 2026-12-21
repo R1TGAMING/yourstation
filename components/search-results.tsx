@@ -202,7 +202,7 @@ export function SearchResultsView({ query, category }: SearchResultsViewProps) {
         ? "Mencari anime di Samehadaku…"
         : isGlobalSearch
           ? "Mencari film, series, dan anime…"
-          : "Mencari film di LK21…";
+          : "Mencari film di MoviesTV…";
   const errorHeading = !hasQuery
     ? catalogFilms.error
       ? "Gagal memuat film"

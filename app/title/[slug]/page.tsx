@@ -182,7 +182,61 @@ async function FilmDetailContent({ slug }: DetailPageProps) {
               </div>
             </dl>
 
-            {detail.episodes.length > 0 ? (
+            {detail.providers?.length ? (
+              <div className="flex flex-col gap-gutter-md pt-gutter-sm">
+                <h2 className="font-headline text-headline-md text-on-surface">
+                  Tonton di Platform Resmi
+                </h2>
+                <div className="flex flex-col gap-gutter-sm">
+                  {detail.providers.map((providerLink) => {
+                    const content = (
+                      <>
+                        <div className="flex min-w-0 items-center gap-gutter-md">
+                          <PlayIcon className="h-5 w-5 shrink-0 text-on-surface" />
+                          <span className="font-label text-label-lg text-on-surface">
+                            Streaming via {providerLink.name}
+                          </span>
+                        </div>
+                        <div className="flex shrink-0 items-center gap-gutter-sm">
+                          <span className="rounded-full border border-accent-free/30 bg-accent-free/15 px-2.5 py-0.5 font-label text-label-sm text-accent-free">
+                            Gratis
+                          </span>
+                          {detail.quality ? (
+                            <span className="rounded-full border border-border-strong bg-surface-pill px-2.5 py-0.5 font-label text-label-sm text-on-surface">
+                              {detail.quality}
+                            </span>
+                          ) : null}
+                          <span className="ml-gutter-xs font-label text-label-md text-on-surface-muted transition-transform duration-150 group-hover:text-on-surface">
+                            Buka ↗
+                          </span>
+                        </div>
+                      </>
+                    );
+                    const className =
+                      "group flex flex-wrap items-center justify-between gap-gutter-md rounded border border-border-subtle bg-surface-elevated px-gutter-xl py-gutter-lg transition-colors duration-150 hover:border-border-strong hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex-nowrap";
+                    return providerLink.external ? (
+                      <a
+                        key={providerLink.name}
+                        href={providerLink.url}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        className={className}
+                      >
+                        {content}
+                      </a>
+                    ) : (
+                      <Link
+                        key={providerLink.name}
+                        href={providerLink.url}
+                        className={className}
+                      >
+                        {content}
+                      </Link>
+                    );
+                  })}
+                </div>
+              </div>
+            ) : detail.episodes.length > 0 ? (
               <EpisodePicker episodes={detail.episodes} />
             ) : (
               <div className="flex flex-col gap-gutter-md pt-gutter-sm">
@@ -195,25 +249,15 @@ async function FilmDetailContent({ slug }: DetailPageProps) {
                   rel="noopener noreferrer"
                   className="group flex flex-wrap items-center justify-between gap-gutter-md rounded border border-border-subtle bg-surface-elevated px-gutter-xl py-gutter-lg transition-colors duration-150 hover:border-border-strong hover:bg-surface-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary sm:flex-nowrap"
                 >
-                  <div className="flex items-center gap-gutter-md">
-                    <PlayIcon className="h-5 w-5 text-on-surface" />
+                  <div className="flex min-w-0 items-center gap-gutter-md">
+                    <PlayIcon className="h-5 w-5 shrink-0 text-on-surface" />
                     <span className="font-label text-label-lg text-on-surface">
-                      Streaming via LK21
+                      Streaming di Platform Resmi
                     </span>
                   </div>
-                  <div className="flex items-center gap-gutter-sm">
-                    <span className="rounded-full border border-accent-free/30 bg-accent-free/15 px-2.5 py-0.5 font-label text-label-sm text-accent-free">
-                      Gratis
-                    </span>
-                    {detail.quality ? (
-                      <span className="rounded-full border border-border-strong bg-surface-pill px-2.5 py-0.5 font-label text-label-sm text-on-surface">
-                        {detail.quality}
-                      </span>
-                    ) : null}
-                    <span className="ml-gutter-xs font-label text-label-md text-on-surface-muted transition-transform duration-150 group-hover:text-on-surface">
-                      Buka ↗
-                    </span>
-                  </div>
+                  <span className="ml-gutter-xs shrink-0 font-label text-label-md text-on-surface-muted transition-transform duration-150 group-hover:text-on-surface">
+                    Buka ↗
+                  </span>
                 </a>
               </div>
             )}

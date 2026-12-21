@@ -1,5 +1,24 @@
-export const provider = {
+type ProviderEntry = {
+  name: string;
+  url: string;
+  provider: string;
+  searchUrl?: string;
+  detailUrl?: string;
+  apiUrl?: string;
+};
+
+export const provider: {
+  film: ProviderEntry[];
+  series: ProviderEntry[];
+  anime: ProviderEntry[];
+} = {
   film: [
+    {
+      name: "MoviesTV",
+      url: "https://moviestv.my/",
+      apiUrl: "https://moviestv.my/api/tmdb.php",
+      provider: "moviestv",
+    },
     {
       name: "LK21",
       url: "https://tv13.lk21official.cc/rekomendasi-film-pintar",

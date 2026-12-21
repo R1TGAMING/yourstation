@@ -18,6 +18,17 @@ export type Episode = {
   url: string;
 };
 
+export type FilmStreamServer = {
+  name: string;
+  url: string;
+};
+
+export type FilmProviderLink = {
+  name: string;
+  url: string;
+  external: boolean;
+};
+
 export type FilmDetail = Film & {
   kind: "FILM" | "SERIES";
   synopsis: string;
@@ -28,6 +39,10 @@ export type FilmDetail = Film & {
   releaseDate: string;
   ratingAge: string;
   episodes: Episode[];
+  embedUrl?: string;
+  streamingServers?: FilmStreamServer[];
+  providers?: FilmProviderLink[];
+  recommendations?: Film[];
 };
 
 export async function fetchFilms(): Promise<Film[]> {
@@ -50,7 +65,12 @@ export async function searchFilms(
 }
 
 export function filmToTitle(film: Film): Title {
-  return mediaToTitle(film, "FILM", "Film pilihan dari LK21.");
+  return mediaToTitle(
+    film,
+    "FILM",
+    "Film pilihan dari MoviesTV.",
+    "MoviesTV",
+  );
 }
 
 export function buildHeroSlides(films: Title[]): HeroSlide[] {

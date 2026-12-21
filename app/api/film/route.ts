@@ -1,5 +1,5 @@
 import { filmRouteHandler } from "@/lib/api-response";
-import { scrapeFilms } from "@/lib/lk21";
+import { scrapeFilms } from "@/lib/moviestv";
 
 export const GET = filmRouteHandler(scrapeFilms, {
   ok: "Berhasil mengambil daftar film",
