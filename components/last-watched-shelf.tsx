@@ -11,6 +11,7 @@ export function LastWatchedShelf() {
     <PosterShelf
       id="tontonan-terakhir"
       heading="Tontonan Terakhir"
+      layout="slider"
       items={items}
     />
   );
