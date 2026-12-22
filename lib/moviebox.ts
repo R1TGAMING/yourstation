@@ -27,6 +27,7 @@ type MbItem = {
   imdbRatingValue?: unknown;
   imdbRatingCount?: unknown;
   detailPath?: unknown;
+  isPornographic?: unknown;
   updateInfo?: { maxEp?: unknown; maxSe?: unknown } | null;
 };
 
@@ -87,6 +88,9 @@ const playCache = new Map<
   string,
   { expiresAt: number; streams: MovieBoxStream[] }
 >();
+const adultCache = new Map<string, { expiresAt: number; adult: boolean }>();
+const ADULT_CACHE_TTL = 30 * 60 * 1000;
+const ADULT_GENRE = /^(adult|erotic|hentai)$/i;
 
 function baseHeaders(extra: Record<string, string> = {}): Record<string, string> {
   return {
@@ -188,6 +192,40 @@ function dedupeFilms(films: Film[]): Film[] {
   });
 }
 
+function hasAdultGenre(item: MbItem): boolean {
+  return genresOf(item.genre).some((genre) => ADULT_GENRE.test(genre));
+}
+
+// List responses omit the adult flag for some titles, so check detail metadata.
+async function isAdultDetail(detailPath: string): Promise<boolean> {
+  const cached = adultCache.get(detailPath);
+  if (cached && cached.expiresAt > Date.now()) return cached.adult;
+  try {
+    const data = await api<{ subject?: MbItem }>(
+      `/wefeed-h5api-bff/detail?detailPath=${encodeURIComponent(detailPath)}`,
+    );
+    const adult = data.subject?.isPornographic === true;
+    adultCache.set(detailPath, { expiresAt: Date.now() + ADULT_CACHE_TTL, adult });
+    return adult;
+  } catch {
+    return false;
+  }
+}
+
+async function filterSafeSeries(items: MbItem[] | undefined): Promise<Film[]> {
+  const candidates = (items ?? []).filter(
+    (item) =>
+      toInteger(item.subjectType) === SERIES_SUBJECT_TYPE && !hasAdultGenre(item),
+  );
+  const checks = await Promise.all(
+    candidates.map(async (item) => ({
+      item,
+      adult: await isAdultDetail(text(item.detailPath)),
+    })),
+  );
+  return toSeriesList(checks.filter(({ adult }) => !adult).map(({ item }) => item));
+}
+
 async function ensureToken(force = false): Promise<string> {
   if (!force && tokenCache && Date.now() < tokenCache.expiresAt) {
     return tokenCache.token;
@@ -266,7 +304,7 @@ async function fetchTrendingSeries(perPage: number): Promise<Film[]> {
   const data = await api<{ subjectList?: MbItem[] }>(
     `/wefeed-h5api-bff/subject/trending?page=1&perPage=${perPage}`,
   );
-  return toSeriesList(data.subjectList);
+  return filterSafeSeries(data.subjectList);
 }
 
 async function fetchPopularSeries(): Promise<Film[]> {
@@ -280,8 +318,8 @@ async function fetchPopularSeries(): Promise<Film[]> {
           text(section.type) === "SUBJECTS_MOVIE" &&
           /trending drama/i.test(text(section.title)),
       )
-      .flatMap((section) => toSeriesList(section.subjects));
-    const unique = dedupeFilms(films);
+      .flatMap((section) => section.subjects ?? []);
+    const unique = dedupeFilms(await filterSafeSeries(films));
     if (unique.length > 0) return unique.slice(0, 18);
   } catch {
     // fall back to everyone-search below
@@ -292,7 +330,7 @@ async function fetchPopularSeries(): Promise<Film[]> {
   const section = (data.hot ?? []).find((item) =>
     /tv|series/i.test(text(item.category)),
   );
-  return toSeriesList(section?.items);
+  return filterSafeSeries(section?.items);
 }
 
 async function fetchRecommendedSeries(): Promise<Film[]> {
@@ -308,7 +346,7 @@ async function fetchRecommendedSeries(): Promise<Film[]> {
       }),
     },
   );
-  return toSeriesList(data.items);
+  return filterSafeSeries(data.items);
 }
 
 export async function scrapeFeaturedSeries(): Promise<Film[]> {
@@ -356,7 +394,7 @@ export async function searchMovieBoxSeries(
   const totalPages =
     totalCount > 0 ? Math.max(1, Math.ceil(totalCount / perPage)) : 1;
   return {
-    films: dedupeFilms(toSeriesList(data.items)),
+    films: dedupeFilms(await filterSafeSeries(data.items)),
     page: currentPage,
     totalPages,
   };
@@ -389,7 +427,11 @@ async function fetchSeriesDetailBundle(
     stars?: MbStar[];
   }>(`/wefeed-h5api-bff/detail?detailPath=${encodeURIComponent(slug)}`);
   const subject = data.subject;
-  if (!subject || toInteger(subject.subjectType) !== SERIES_SUBJECT_TYPE) {
+  if (
+    !subject ||
+    toInteger(subject.subjectType) !== SERIES_SUBJECT_TYPE ||
+    subject.isPornographic === true
+  ) {
     throw new ProviderHttpError(404);
   }
   const subjectId = text(subject.subjectId);
@@ -425,8 +467,10 @@ async function fetchSeriesDetailBundle(
   const recommendations = await api<{ items?: MbItem[] }>(
     `/wefeed-h5api-bff/subject/detail-rec?subjectId=${encodeURIComponent(subjectId)}&page=1&perPage=14`,
   )
-    .then((result) =>
-      toSeriesList(result.items).filter((item) => item.slug !== slugValue),
+    .then(async (result) =>
+      (await filterSafeSeries(result.items)).filter(
+        (item) => item.slug !== slugValue,
+      ),
     )
     .catch(() => []);
 

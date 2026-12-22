@@ -168,13 +168,13 @@ export function SiteHeader() {
               <CloseIcon className="h-4 w-4" />
             </button>
           </div>
-          <nav aria-label="Kategori" className="flex flex-col gap-gutter-sm">
+          <nav aria-label="Kategori" className="-mx-gutter-lg flex flex-col divide-y divide-border-subtle">
             {drawerItems.map((item) => (
               <Link
                 key={item.label}
                 href={item.href}
                 onClick={() => setMenuOpen(false)}
-                className="rounded border border-border-subtle bg-surface-elevated px-gutter-md py-2.5 font-label text-label-lg text-on-surface-muted transition-colors duration-150 hover:border-border-strong hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
+                className="block w-full px-gutter-lg py-2.5 font-display text-headline-lg text-on-surface-muted transition-colors duration-150 hover:text-on-surface focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary"
               >
                 {item.label}
               </Link>
