@@ -1,4 +1,5 @@
 import type { Category, Title } from "@/lib/catalog";
+import { posterSrc } from "@/lib/poster";
 
 export type MediaItem = {
   title: string;
@@ -75,6 +76,6 @@ export function mediaToTitle(
     platform,
     access: "Gratis",
     synopsis: meta || fallbackSynopsis,
-    poster: item.poster,
+    poster: posterSrc(item.poster),
   };
 }

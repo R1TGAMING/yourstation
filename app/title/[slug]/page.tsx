@@ -13,6 +13,7 @@ import { FilmDetailSkeleton } from "@/components/film-detail-skeleton";
 import { EpisodePicker } from "@/components/episode-picker";
 import { TrackedExternalLink } from "@/components/tracked-external-link";
 import { categoryBadgeClass } from "@/lib/ui";
+import { posterSrc } from "@/lib/poster";
 
 export const metadata: Metadata = {
   title: "Detail Tayangan — YourStation",
@@ -55,10 +56,11 @@ async function FilmDetailContent({ slug }: DetailPageProps) {
       <div className="relative h-[360px] w-full overflow-hidden bg-surface">
         {detail.poster ? (
           <Image
-            src={detail.poster}
+            src={posterSrc(detail.poster)}
             alt={`Latar atmosfer ${detail.title}`}
             fill
             priority
+            unoptimized
             sizes="100vw"
             className="scale-105 object-cover object-center opacity-45 blur-md"
           />
@@ -83,10 +85,11 @@ async function FilmDetailContent({ slug }: DetailPageProps) {
             <div className="relative aspect-[2/3] w-full overflow-hidden rounded-lg border border-border-subtle bg-surface-elevated">
               {detail.poster ? (
                 <Image
-                  src={detail.poster}
+                  src={posterSrc(detail.poster)}
                   alt={`Poster ${detail.title}`}
                   fill
                   priority
+                  unoptimized
                   sizes="(max-width: 768px) 224px, 280px"
                   className="object-cover"
                 />

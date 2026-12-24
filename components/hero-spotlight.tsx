@@ -75,6 +75,7 @@ export function HeroSpotlight({ slides }: HeroSpotlightProps) {
         alt={slide.title}
         fill
         priority
+        unoptimized
         sizes="100vw"
         className={`object-cover object-center ${reducedMotion ? "" : `hero-slide-enter-${slideDirection}`}`}
       />

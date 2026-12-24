@@ -16,6 +16,7 @@ export function RankedCard({ item, rank }: RankedCardProps) {
           src={item.poster}
           alt={item.title}
           fill
+          unoptimized
           sizes="(max-width: 640px) 45vw, (max-width: 1024px) 30vw, 18vw"
           className="object-cover transition-transform duration-200 group-hover:scale-[1.03]"
         />

@@ -13,6 +13,7 @@ import { PosterShelf } from "@/components/poster-shelf";
 import { FilmStreamSkeleton } from "@/components/film-stream-skeleton";
 import { WatchTracker } from "@/components/watch-tracker";
 import { categoryBadgeClass } from "@/lib/ui";
+import { posterSrc } from "@/lib/poster";
 
 export const metadata: Metadata = {
   title: "Tonton Series — YourStation",
@@ -169,7 +170,7 @@ async function SeriesStreamContent({ slug, searchParams }: SeriesStreamContentPr
               controls
               playsInline
               preload="metadata"
-              poster={detail.poster || undefined}
+              poster={posterSrc(detail.poster) || undefined}
               className="absolute inset-0 h-full w-full bg-black"
             >
               <source src={streamSrc} />

@@ -16,6 +16,7 @@ export function PosterCard({ item }: PosterCardProps) {
           src={item.poster}
           alt={item.title}
           fill
+          unoptimized
           sizes="(max-width: 640px) 45vw, (max-width: 1024px) 22vw, 13vw"
           className="object-cover transition-transform duration-200 group-hover:scale-[1.03]"
         />

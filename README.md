@@ -14,7 +14,7 @@ YourStation menyatukan katalog dari berbagai layanan streaming dalam satu antarm
 - **Film live dari API**: beranda dan `/search` mengambil daftar film langsung dari `GET /api/film`, sedangkan pencarian kata kunci memakai `GET /api/film/search` (scraper halaman `/search` LK21 dengan paginasi).
 - **Series live dari API**: beranda dan `/search` mengambil daftar series langsung dari `GET /api/series`, sedangkan pencarian kata kunci pada kategori Series memakai `GET /api/series/search`.
 - **Pencarian global** di `/search` dengan debounce 300 ms dan pintasan keyboard `/`.
-- **Seed Anime** dari `lib/catalog.ts` dengan poster lokal di `public/posters/` sampai provider Anime tersedia.
+- **Anime live dari API**: beranda dan `/search` mengambil daftar anime dari `GET /api/anime` beserta poster dari provider.
 - **Sorotan editorial** dan deretan rilis terbaru di halaman utama.
 - **Responsif** dari layar ponsel hingga desktop, dengan navigasi sticky dan badge kategori yang kontras.
 - **Aksesibel**: struktur landmark, label ARIA, status tombol filter, dan navigasi keyboard.
@@ -27,7 +27,7 @@ YourStation menyatukan katalog dari berbagai layanan streaming dalam satu antarm
 | UI | [React 19](https://react.dev), TypeScript |
 | Styling | [Tailwind CSS 4](https://tailwindcss.com) |
 | Font | Plus Jakarta Sans, Inter, JetBrains Mono via `next/font` |
-| Data | Film live dari `GET /api/film` dan Series live dari `GET /api/series` (scraper LK21), seed Anime di `lib/catalog.ts` |
+| Data | Film & Series live dari `GET /api/film` dan `GET /api/series` (scraper LK21), Anime live dari `GET /api/anime` (scraper Samehadaku) |
 
 ## Prasyarat
 
@@ -65,8 +65,8 @@ npm run start
 
 | Rute | Keterangan |
 | --- | --- |
-| `/` | Landing page: hero, rak populer, rak film live, rak series live, rak seed Anime, sorotan, dan grid koleksi |
-| `/search` | Halaman pencarian film & series live + seed Anime |
+| `/` | Landing page: hero, rak populer, rak film live, rak series live, rak anime live, sorotan, dan grid koleksi |
+| `/search` | Halaman pencarian film, series, dan anime live |
 | `/search?q=frieren` | Pencarian film ke `GET /api/film/search?q=frieren` |
 | `/search?kategori=FILM` | Filter berdasarkan kategori (`FILM`, `SERIES`, `ANIME`) |
 | `GET /api/film` | Daftar film gabungan dari featured, populer, dan rekomendasi |
@@ -114,7 +114,7 @@ yourstation/
 ├── hooks/
 │   └── use-catalog.ts          # State loading/ready/error untuk fetch film & series + pencarian
 ├── lib/
-│   ├── catalog.ts              # Tipe UI + seed Anime
+│   ├── catalog.ts              # Tipe UI Title & HeroSlide
 │   ├── media.ts                # Helper bersama fetch/search + mapper item media -> Title
 │   ├── film.ts                 # Tipe Film, fetch API, mapper Film -> Title
 │   ├── series.ts               # Tipe Series, fetch API, mapper Series -> Title
@@ -124,7 +124,6 @@ yourstation/
 │   ├── scraper.ts              # Utilitas scraping HTML provider
 │   ├── search.ts               # Logika filter dan URL pencarian
 │   └── ui.ts                   # Helper tampilan kategori/platform
-├── public/posters/             # Poster seed Anime
 └── docs/
     ├── PRD.md                  # Product Requirements Document
     └── DESIGN.md
@@ -136,7 +135,7 @@ yourstation/
 - **Series** diambil real-time dari `/api/series` oleh `HomeContent` dan `SearchResultsView` lewat hook `useSeries`. Data mentah `Series` (bentuk item sama dengan `Film`) dipetakan ke `Title` oleh `seriesToTitle` di `lib/series.ts`.
 - **Pencarian film** memanggil `/api/film/search?q=...&page=...`; server membaca konfigurasi endpoint pencarian dari halaman `https://tv13.lk21official.cc/search` (`data-search_url` dan `data-thumbnail_url`), lalu meminta JSON pencarian dengan `Referer` halaman tersebut.
 - **Pencarian series** pada kategori `SERIES` memanggil `/api/series/search?q=...&page=...`.
-- **Anime** masih memakai seed statis di `lib/catalog.ts`. Untuk menambah judul seed Anime, simpan poster di `public/posters/<slug>.jpg`, lalu tambahkan objek `Title` ke `seedTitles`.
+- **Anime** diambil real-time dari `/api/anime` (scraper Samehadaku) lewat hook `useAnime`; poster berasal dari URL provider, bukan aset lokal.
 - **Provider film & series** dikonfigurasi di `lib/provider.ts`; host gambar poster remote diizinkan lewat `images.remotePatterns` di `next.config.ts`.
 
 ## Status Proyek
@@ -144,7 +143,6 @@ yourstation/
 Versi saat ini menghubungkan **Film live** dari `/api/film` dan **Series live** dari `/api/series` ke frontend. Beberapa kemampuan di [docs/PRD.md](docs/PRD.md) belum diimplementasikan:
 
 - Backend Golang, SQLite FTS5, dan CLI sync (`make sync`).
-- Provider Anime (UI masih memakai seed lokal).
 - Halaman detail judul (`/title/[slug]`) dengan multi-link platform.
 - Halaman kategori terpisah (`/film`, `/series`, `/anime`) dengan paginasi.
 

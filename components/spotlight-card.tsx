@@ -15,6 +15,7 @@ export function SpotlightCard({ item }: SpotlightCardProps) {
           src={item.poster}
           alt={item.title}
           fill
+          unoptimized
           sizes="(max-width: 768px) 100vw, 33vw"
           className="object-cover object-top transition-transform duration-200 group-hover:scale-[1.03]"
         />
