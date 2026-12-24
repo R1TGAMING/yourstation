@@ -36,7 +36,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="id"
       className={`${jakarta.variable} ${inter.variable} ${jetbrains.variable}`}
     >
-      <body className="bg-surface text-on-surface font-body antialiased selection:bg-primary selection:text-on-primary">
+      <body
+        className="bg-surface text-on-surface font-body antialiased selection:bg-primary selection:text-on-primary"
+        suppressHydrationWarning
+      >
         <Analytics />
         <div className="flex min-h-screen flex-col bg-surface">
           <Suspense fallback={<div className="h-16 border-b border-border-subtle bg-surface" />}>

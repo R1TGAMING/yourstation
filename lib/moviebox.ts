@@ -260,6 +260,13 @@ async function ensureToken(force = false): Promise<string> {
   return token;
 }
 
+function requiresFetchUrlHeader(path: string): boolean {
+  return (
+    path.startsWith("/wefeed-h5api-bff/detail") ||
+    path.startsWith("/wefeed-h5api-bff/subject/play")
+  );
+}
+
 async function api<T>(
   path: string,
   options: RequestInit = {},
@@ -271,6 +278,7 @@ async function api<T>(
     headers: baseHeaders({
       Authorization: `Bearer ${token}`,
       Cookie: `token=${token}`,
+      ...(requiresFetchUrlHeader(path) ? { "x-fetc-url": "h5sec\xa0" } : {}),
       ...(options.headers as Record<string, string> | undefined),
     }),
     cache: "no-store",
