@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import Image from "next/image";
@@ -12,14 +12,60 @@ import { PlayIcon } from "@/components/icons";
 import { FilmDetailSkeleton } from "@/components/film-detail-skeleton";
 import { EpisodePicker } from "@/components/episode-picker";
 import { TrackedExternalLink } from "@/components/tracked-external-link";
+import { JsonLd } from "@/components/json-ld";
 import { categoryBadgeClass } from "@/lib/ui";
 import { posterSrc } from "@/lib/poster";
-
-export const metadata: Metadata = {
-  title: "Detail Tayangan — YourStation",
-};
+import {
+  SITE_URL,
+  absoluteUrl,
+  buildMetadata,
+  truncateDescription,
+} from "@/lib/seo";
 
 const SLUG_PATTERN = /^[A-Za-z0-9-]+$/;
+
+const getDetail = cache(scrapeDetailBySlug);
+
+export async function generateMetadata({
+  params,
+}: PageProps<"/title/[slug]">): Promise<Metadata> {
+  const { slug } = await params;
+  const path = `/title/${encodeURIComponent(slug)}`;
+
+  if (!SLUG_PATTERN.test(slug)) {
+    return buildMetadata({
+      title: "Detail Tayangan",
+      description: "Detail film, series, dan anime di YourStation.",
+      path,
+      noindex: true,
+    });
+  }
+
+  try {
+    const detail = await getDetail(slug);
+    const title = `${detail.title}${detail.year ? ` (${detail.year})` : ""} — Sinopsis & Rating`;
+    const description = truncateDescription(
+      detail.synopsis.trim() ||
+        `Lihat informasi ${detail.title} beserta rating, genre, dan platform resmi tempat menontonnya di YourStation.`,
+    );
+    return buildMetadata({
+      title,
+      description,
+      path,
+      image: detail.poster
+        ? absoluteUrl(posterSrc(detail.poster))
+        : undefined,
+      type: detail.kind === "SERIES" ? "video.tv_show" : "video.movie",
+    });
+  } catch {
+    return buildMetadata({
+      title: "Detail Tayangan",
+      description: "Detail film, series, dan anime di YourStation.",
+      path,
+      noindex: true,
+    });
+  }
+}
 
 type DetailPageProps = {
   slug: string;
@@ -38,7 +84,7 @@ async function FilmDetailContent({ slug }: DetailPageProps) {
 
   let detail;
   try {
-    detail = await scrapeDetailBySlug(slug);
+    detail = await getDetail(slug);
   } catch (error) {
     if (error instanceof ProviderHttpError && error.status === 404) notFound();
     throw error;
@@ -50,9 +96,73 @@ async function FilmDetailContent({ slug }: DetailPageProps) {
     detail.duration || null,
   ].filter((value): value is string => Boolean(value));
   const subtitle = [detail.country, detail.ratingAge].filter(Boolean).join(" • ");
+  const pageUrl = absoluteUrl(`/title/${encodeURIComponent(slug)}`);
+  const imageUrl = detail.poster
+    ? absoluteUrl(posterSrc(detail.poster))
+    : undefined;
+  const structuredData = [
+    {
+      "@context": "https://schema.org",
+      "@type": detail.kind === "SERIES" ? "TVSeries" : "Movie",
+      name: detail.title,
+      description: detail.synopsis || undefined,
+      image: imageUrl,
+      url: pageUrl,
+      ...(detail.releaseDate ? { datePublished: detail.releaseDate } : {}),
+      ...(detail.genres.length ? { genre: detail.genres } : {}),
+      ...(detail.country
+        ? { countryOfOrigin: { "@type": "Country", name: detail.country } }
+        : {}),
+      ...(detail.directors.length
+        ? {
+            director: detail.directors.map((name) => ({
+              "@type": "Person",
+              name,
+            })),
+          }
+        : {}),
+      ...(detail.cast.length
+        ? {
+            actor: detail.cast.map((name) => ({
+              "@type": "Person",
+              name,
+            })),
+          }
+        : {}),
+      ...(detail.rating !== null
+        ? {
+            aggregateRating: {
+              "@type": "AggregateRating",
+              ratingValue: detail.rating,
+              bestRating: 10,
+              ...(detail.votes ? { ratingCount: detail.votes } : {}),
+            },
+          }
+        : {}),
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        {
+          "@type": "ListItem",
+          position: 1,
+          name: "Beranda",
+          item: SITE_URL,
+        },
+        {
+          "@type": "ListItem",
+          position: 2,
+          name: detail.title,
+          item: pageUrl,
+        },
+      ],
+    },
+  ];
 
   return (
     <main aria-label="Detail Tayangan" className="flex-1">
+      <JsonLd data={structuredData} />
       <div className="relative h-[360px] w-full overflow-hidden bg-surface">
         {detail.poster ? (
           <Image

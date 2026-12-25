@@ -12,7 +12,8 @@ import { WatchTracker } from "@/components/watch-tracker";
 import { categoryBadgeClass } from "@/lib/ui";
 
 export const metadata: Metadata = {
-  title: "Tonton Film — YourStation",
+  title: "Tonton Film",
+  robots: { index: false, follow: true },
 };
 
 const SLUG_PATTERN = /^[A-Za-z0-9-]+$/;

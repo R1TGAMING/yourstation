@@ -88,9 +88,9 @@ export function HeroSpotlight({ slides }: HeroSpotlightProps) {
             {slide.badge}
           </span>
 
-          <h1 className="text-balance font-display text-display-hero-mobile text-on-surface lg:text-display-hero">
+          <h2 className="text-balance font-display text-display-hero-mobile text-on-surface lg:text-display-hero">
             {slide.title}
-          </h1>
+          </h2>
 
           <p className="line-clamp-2 max-w-lg text-pretty font-body text-body-md text-on-surface-muted">
             {slide.synopsis}

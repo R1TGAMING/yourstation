@@ -25,7 +25,8 @@ import { WatchTracker } from "@/components/watch-tracker";
 import { categoryBadgeClass } from "@/lib/ui";
 
 export const metadata: Metadata = {
-  title: "Tonton Anime — YourStation",
+  title: "Tonton Anime",
+  robots: { index: false, follow: true },
 };
 
 type EpisodePageContentProps = {

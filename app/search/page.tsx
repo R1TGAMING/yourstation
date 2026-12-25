@@ -3,12 +3,15 @@ import type { Metadata } from "next";
 import { parseCategory } from "@/lib/search";
 import { SearchResultsView } from "@/components/search-results";
 import { SearchResultsSkeleton } from "@/components/search-results-skeleton";
+import { buildMetadata } from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Hasil Pencarian — YourStation",
+export const metadata: Metadata = buildMetadata({
+  title: "Pencarian Film, Series & Anime",
   description:
-    "Hasil pencarian film, series, dan anime di YourStation beserta platform resmi tempat menontonnya.",
-};
+    "Cari film, series, dan anime di YourStation beserta sinopsis, rating, genre, dan platform resmi tempat menontonnya.",
+  path: "/search",
+  noindex: true,
+});
 
 type SearchParams = PageProps<"/search">["searchParams"];
 

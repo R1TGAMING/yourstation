@@ -16,7 +16,8 @@ import { categoryBadgeClass } from "@/lib/ui";
 import { posterSrc } from "@/lib/poster";
 
 export const metadata: Metadata = {
-  title: "Tonton Series — YourStation",
+  title: "Tonton Series",
+  robots: { index: false, follow: true },
 };
 
 const SLUG_PATTERN = /^[A-Za-z0-9-]+$/;

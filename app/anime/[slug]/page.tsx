@@ -1,5 +1,5 @@
 import type { Metadata } from "next";
-import { Suspense } from "react";
+import { cache, Suspense } from "react";
 import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import Image from "next/image";
@@ -13,13 +13,62 @@ import { ProviderHttpError } from "@/lib/scraper";
 import { PlayIcon } from "@/components/icons";
 import { AnimeEpisodeList } from "@/components/anime-episode-list";
 import { FilmDetailSkeleton } from "@/components/film-detail-skeleton";
+import { JsonLd } from "@/components/json-ld";
 import { animeToTitle } from "@/lib/anime";
 import { categoryBadgeClass } from "@/lib/ui";
 import { posterSrc } from "@/lib/poster";
+import {
+  SITE_URL,
+  absoluteUrl,
+  buildMetadata,
+  truncateDescription,
+} from "@/lib/seo";
 
-export const metadata: Metadata = {
-  title: "Detail Anime — YourStation",
-};
+const getAnimeDetail = cache(scrapeAnimeDetail);
+
+export async function generateMetadata({
+  params,
+}: PageProps<"/anime/[slug]">): Promise<Metadata> {
+  const slug = normalizeAnimeSlug((await params).slug);
+  const path = `/anime/${encodeURIComponent(slug)}`;
+
+  if (!isValidAnimeSlug(slug)) {
+    return buildMetadata({
+      title: "Detail Anime",
+      description: "Detail anime di YourStation.",
+      path,
+      noindex: true,
+    });
+  }
+
+  try {
+    const detail = await getAnimeDetail(slug);
+    const title = `${detail.title}${detail.year ? ` (${detail.year})` : ""} — Sinopsis & Episode`;
+    const description = truncateDescription(
+      detail.synopsis.trim() ||
+        `Lihat informasi anime ${detail.title} beserta rating, genre, studio, dan daftar episode di YourStation.`,
+    );
+    return buildMetadata({
+      title,
+      description,
+      path,
+      image: detail.poster
+        ? absoluteUrl(posterSrc(detail.poster))
+        : undefined,
+      type:
+        detail.type && /movie|film/i.test(detail.type)
+          ? "video.movie"
+          : "video.tv_show",
+    });
+  } catch {
+    return buildMetadata({
+      title: "Detail Anime",
+      description: "Detail anime di YourStation.",
+      path,
+      noindex: true,
+    });
+  }
+}
 
 
 type DetailPageProps = {
@@ -34,7 +83,7 @@ async function AnimeDetailContent({ slug }: DetailPageProps) {
   await connection();
   let detail;
   try {
-    detail = await scrapeAnimeDetail(slug);
+    detail = await getAnimeDetail(slug);
   } catch (error) {
     if (error instanceof ProviderHttpError && error.status === 404) notFound();
     throw error;
@@ -46,9 +95,65 @@ async function AnimeDetailContent({ slug }: DetailPageProps) {
     detail.status || null,
   ].filter((value): value is string => Boolean(value));
   const subtitle = [detail.studio, detail.season].filter(Boolean).join(" • ");
+  const pageUrl = absoluteUrl(`/anime/${encodeURIComponent(slug)}`);
+  const imageUrl = detail.poster
+    ? absoluteUrl(posterSrc(detail.poster))
+    : undefined;
+  const isMovie = detail.type ? /movie|film/i.test(detail.type) : false;
+  const structuredData = [
+    {
+      "@context": "https://schema.org",
+      "@type": isMovie ? "Movie" : "TVSeries",
+      name: detail.title,
+      description: detail.synopsis || undefined,
+      image: imageUrl,
+      url: pageUrl,
+      ...(detail.releaseDate ? { datePublished: detail.releaseDate } : {}),
+      ...(detail.genres.length ? { genre: detail.genres } : {}),
+      ...(detail.studio
+        ? {
+            productionCompany: {
+              "@type": "Organization",
+              name: detail.studio,
+            },
+          }
+        : {}),
+      ...(detail.episodes.length
+        ? { numberOfEpisodes: detail.episodes.length }
+        : {}),
+      ...(detail.rating !== null
+        ? {
+            aggregateRating: {
+              "@type": "AggregateRating",
+              ratingValue: detail.rating,
+              bestRating: 10,
+            },
+          }
+        : {}),
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        {
+          "@type": "ListItem",
+          position: 1,
+          name: "Beranda",
+          item: SITE_URL,
+        },
+        {
+          "@type": "ListItem",
+          position: 2,
+          name: detail.title,
+          item: pageUrl,
+        },
+      ],
+    },
+  ];
 
   return (
     <main aria-label="Detail Anime" className="flex-1">
+      <JsonLd data={structuredData} />
       <div className="relative h-[360px] w-full overflow-hidden bg-surface">
         {detail.poster ? (
           <Image
