@@ -117,7 +117,7 @@ async function SeriesStreamContent({ slug, searchParams }: SeriesStreamContentPr
     .map(seriesToTitle);
 
   const streamSrc = activeStream
-    ? `/api/series/stream?${new URLSearchParams({
+    ? `/api/series/moviebox/stream?${new URLSearchParams({
         subjectId,
         detailPath: detail.slug,
         se: String(season),
@@ -182,7 +182,7 @@ async function SeriesStreamContent({ slug, searchParams }: SeriesStreamContentPr
                   label={captionLabel(caption)}
                   srcLang={caption.lan === "in_id" ? "id" : caption.lan}
                   default={index === 0}
-                  src={`/api/series/caption?${new URLSearchParams({
+                  src={`/api/series/moviebox/caption?${new URLSearchParams({
                     subjectId,
                     detailPath: detail.slug,
                     se: String(season),

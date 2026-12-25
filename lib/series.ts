@@ -9,23 +9,23 @@ import {
 export type Series = MediaItem;
 
 export async function fetchSeries(): Promise<Series[]> {
-  return fetchMediaList("/api/series", "Gagal mengambil daftar series");
+  return fetchMediaList("/api/series/moviebox", "Gagal mengambil daftar series");
 }
 
 export async function fetchFeaturedSeries(): Promise<Series[]> {
   return fetchMediaList(
-    "/api/series/featured",
+    "/api/series/moviebox/newest",
     "Gagal mengambil series unggulan",
   );
 }
 
 export async function fetchPopularSeries(): Promise<Series[]> {
-  return fetchMediaList("/api/series/popular", "Gagal mengambil series populer");
+  return fetchMediaList("/api/series/moviebox/popular", "Gagal mengambil series populer");
 }
 
 export async function fetchRecommendedSeries(): Promise<Series[]> {
   return fetchMediaList(
-    "/api/series/recommended",
+    "/api/series/moviebox/recommended",
     "Gagal mengambil rekomendasi series",
   );
 }
@@ -36,7 +36,7 @@ export async function searchSeries(
   signal?: AbortSignal,
 ): Promise<{ series: Series[]; page: number; totalPages: number }> {
   const result = await searchMedia(
-    "/api/series/search",
+    "/api/series/moviebox/search",
     query,
     page,
     signal,

@@ -43,23 +43,23 @@ export type AnimeEpisodeStream = {
 };
 
 export async function fetchAnime(): Promise<Anime[]> {
-  return fetchMediaList("/api/anime", "Gagal mengambil daftar anime");
+  return fetchMediaList("/api/anime/samehadaku", "Gagal mengambil daftar anime");
 }
 
 export async function fetchFeaturedAnime(): Promise<Anime[]> {
   return fetchMediaList(
-    "/api/anime/featured",
+    "/api/anime/samehadaku/newest",
     "Gagal mengambil anime unggulan",
   );
 }
 
 export async function fetchPopularAnime(): Promise<Anime[]> {
-  return fetchMediaList("/api/anime/popular", "Gagal mengambil anime populer");
+  return fetchMediaList("/api/anime/samehadaku/popular", "Gagal mengambil anime populer");
 }
 
 export async function fetchRecommendedAnime(): Promise<Anime[]> {
   return fetchMediaList(
-    "/api/anime/recommended",
+    "/api/anime/samehadaku/recommended",
     "Gagal mengambil rekomendasi anime",
   );
 }
@@ -70,7 +70,7 @@ export async function searchAnime(
   signal?: AbortSignal,
 ): Promise<{ anime: Anime[]; page: number; totalPages: number }> {
   const result = await searchMedia(
-    "/api/anime/search",
+    "/api/anime/samehadaku/search",
     query,
     page,
     signal,

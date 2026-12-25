@@ -11,10 +11,10 @@ YourStation menyatukan katalog dari berbagai layanan streaming dalam satu antarm
 ## Fitur
 
 - **Landing page OTT** dengan hero spotlight interaktif, rak peringkat "Populer Minggu Ini", dan rak terpisah untuk Film, Series, dan Anime.
-- **Film live dari API**: beranda dan `/search` mengambil daftar film langsung dari `GET /api/film`, sedangkan pencarian kata kunci memakai `GET /api/film/search` (scraper halaman `/search` LK21 dengan paginasi).
-- **Series live dari API**: beranda dan `/search` mengambil daftar series langsung dari `GET /api/series`, sedangkan pencarian kata kunci pada kategori Series memakai `GET /api/series/search`.
+- **Film live dari API**: beranda dan `/search` mengambil daftar film langsung dari `GET /api/film/moviestv`, sedangkan pencarian kata kunci memakai `GET /api/film/moviestv/search` (scraper halaman `/search` LK21 dengan paginasi).
+- **Series live dari API**: beranda dan `/search` mengambil daftar series langsung dari `GET /api/series/moviebox`, sedangkan pencarian kata kunci pada kategori Series memakai `GET /api/series/moviebox/search`.
 - **Pencarian global** di `/search` dengan debounce 300 ms dan pintasan keyboard `/`.
-- **Anime live dari API**: beranda dan `/search` mengambil daftar anime dari `GET /api/anime` beserta poster dari provider.
+- **Anime live dari API**: beranda dan `/search` mengambil daftar anime dari `GET /api/anime/samehadaku` beserta poster dari provider.
 - **Sorotan editorial** dan deretan rilis terbaru di halaman utama.
 - **Responsif** dari layar ponsel hingga desktop, dengan navigasi sticky dan badge kategori yang kontras.
 - **Aksesibel**: struktur landmark, label ARIA, status tombol filter, dan navigasi keyboard.
@@ -27,7 +27,7 @@ YourStation menyatukan katalog dari berbagai layanan streaming dalam satu antarm
 | UI | [React 19](https://react.dev), TypeScript |
 | Styling | [Tailwind CSS 4](https://tailwindcss.com) |
 | Font | Plus Jakarta Sans, Inter, JetBrains Mono via `next/font` |
-| Data | Film & Series live dari `GET /api/film` dan `GET /api/series` (scraper LK21), Anime live dari `GET /api/anime` (scraper Samehadaku) |
+| Data | Film & Series live dari `/api/film/<provider>` dan `/api/series/<provider>`, Anime live dari `/api/anime/<provider>` (scraper provider) |
 
 ## Prasyarat
 
@@ -67,18 +67,13 @@ npm run start
 | --- | --- |
 | `/` | Landing page: hero, rak populer, rak film live, rak series live, rak anime live, sorotan, dan grid koleksi |
 | `/search` | Halaman pencarian film, series, dan anime live |
-| `/search?q=frieren` | Pencarian film ke `GET /api/film/search?q=frieren` |
+| `/search?q=frieren` | Pencarian film ke `GET /api/film/moviestv/search?q=frieren` |
 | `/search?kategori=FILM` | Filter berdasarkan kategori (`FILM`, `SERIES`, `ANIME`) |
-| `GET /api/film` | Daftar film gabungan dari featured, populer, dan rekomendasi |
-| `GET /api/film/search?q=avengers&page=1` | Pencarian film live via halaman `/search` LK21; `meta` berisi `page` dan `totalPages` |
-| `GET /api/film/featured` | Film dari bagian "Film Terbaru" |
-| `GET /api/film/popular` | Film dari bagian "TOP BULAN INI" |
-| `GET /api/film/recommended` | Film dari endpoint rekomendasi provider |
-| `GET /api/series` | Daftar series gabungan dari featured, populer, dan rekomendasi |
-| `GET /api/series/search?q=avengers&page=1` | Pencarian series live; `meta` berisi `page` dan `totalPages` |
-| `GET /api/series/featured` | Series dari bagian "Series Terbaru" |
-| `GET /api/series/popular` | Series dari bagian "Series Unggulan Hari Ini" |
-| `GET /api/series/recommended` | Series dari endpoint rekomendasi provider |
+| `GET /api/<film\|series\|anime>/<provider>` | Daftar gabungan dari newest, popular, dan recommended milik provider |
+| `GET /api/<kategori>/<provider>/search?q=avengers&page=1` | Pencarian live; `meta` berisi `page` dan `totalPages` |
+| `GET /api/<kategori>/<provider>/newest` | Daftar terbaru dari provider |
+| `GET /api/<kategori>/<provider>/popular` | Daftar populer dari provider |
+| `GET /api/<kategori>/<provider>/recommended` | Daftar rekomendasi dari provider |
 | `GET /api/provider` | Konfigurasi provider aktif |
 
 ## Struktur Proyek
@@ -91,8 +86,7 @@ yourstation/
 │   ├── icon.svg                # Favicon
 │   ├── globals.css             # Token tema Tailwind (@theme)
 │   ├── api/
-│   │   ├── film/               # GET /api/film + featured/popular/recommended
-│   │   ├── series/             # GET /api/series + featured/popular/recommended/search
+│   │   ├── [category]/[provider]/[[...path]]/route.ts  # /api/<kategori>/<provider>/<aksi>
 │   │   └── provider/route.ts   # GET /api/provider
 │   └── search/page.tsx         # Halaman pencarian (delegasi ke SearchResultsView)
 ├── components/
@@ -131,16 +125,16 @@ yourstation/
 
 ## Sumber Data
 
-- **Film** diambil real-time dari `/api/film` oleh `HomeContent` dan `SearchResultsView` lewat hook `useFilms`. Data mentah `Film` dipetakan ke `Title` oleh `filmToTitle` di `lib/film.ts`.
-- **Series** diambil real-time dari `/api/series` oleh `HomeContent` dan `SearchResultsView` lewat hook `useSeries`. Data mentah `Series` (bentuk item sama dengan `Film`) dipetakan ke `Title` oleh `seriesToTitle` di `lib/series.ts`.
-- **Pencarian film** memanggil `/api/film/search?q=...&page=...`; server membaca konfigurasi endpoint pencarian dari halaman `https://tv13.lk21official.cc/search` (`data-search_url` dan `data-thumbnail_url`), lalu meminta JSON pencarian dengan `Referer` halaman tersebut.
-- **Pencarian series** pada kategori `SERIES` memanggil `/api/series/search?q=...&page=...`.
-- **Anime** diambil real-time dari `/api/anime` (scraper Samehadaku) lewat hook `useAnime`; poster berasal dari URL provider, bukan aset lokal.
-- **Provider film & series** dikonfigurasi di `lib/provider.ts`; host gambar poster remote diizinkan lewat `images.remotePatterns` di `next.config.ts`.
+- **Film** diambil real-time dari `/api/film/moviestv` oleh `HomeContent` dan `SearchResultsView` lewat hook `useFilms`. Data mentah `Film` dipetakan ke `Title` oleh `filmToTitle` di `lib/film.ts`.
+- **Series** diambil real-time dari `/api/series/moviebox` oleh `HomeContent` dan `SearchResultsView` lewat hook `useSeries`. Data mentah `Series` (bentuk item sama dengan `Film`) dipetakan ke `Title` oleh `seriesToTitle` di `lib/series.ts`.
+- **Pencarian film** memanggil `/api/film/moviestv/search?q=...&page=...`; server membaca konfigurasi endpoint pencarian dari halaman `https://tv13.lk21official.cc/search` (`data-search_url` dan `data-thumbnail_url`), lalu meminta JSON pencarian dengan `Referer` halaman tersebut.
+- **Pencarian series** pada kategori `SERIES` memanggil `/api/series/moviebox/search?q=...&page=...`.
+- **Anime** diambil real-time dari `/api/anime/samehadaku` (scraper Samehadaku) lewat hook `useAnime`; poster berasal dari URL provider, bukan aset lokal.
+- **Provider** dikonfigurasi di `lib/provider.ts` dan didaftarkan di `lib/provider-api.ts`; host gambar poster remote diizinkan lewat `images.remotePatterns` di `next.config.ts`.
 
 ## Status Proyek
 
-Versi saat ini menghubungkan **Film live** dari `/api/film` dan **Series live** dari `/api/series` ke frontend. Beberapa kemampuan di [docs/PRD.md](docs/PRD.md) belum diimplementasikan:
+Versi saat ini menghubungkan **Film live** dari `/api/film/moviestv` dan **Series live** dari `/api/series/moviebox` ke frontend. Beberapa kemampuan di [docs/PRD.md](docs/PRD.md) belum diimplementasikan:
 
 - Backend Golang, SQLite FTS5, dan CLI sync (`make sync`).
 - Halaman detail judul (`/title/[slug]`) dengan multi-link platform.

@@ -46,7 +46,7 @@ export type FilmDetail = Film & {
 };
 
 export async function fetchFilms(): Promise<Film[]> {
-  return fetchMediaList("/api/film", "Gagal mengambil daftar film");
+  return fetchMediaList("/api/film/moviestv", "Gagal mengambil daftar film");
 }
 
 export async function searchFilms(
@@ -55,7 +55,7 @@ export async function searchFilms(
   signal?: AbortSignal,
 ): Promise<{ films: Film[]; page: number; totalPages: number }> {
   const result = await searchMedia(
-    "/api/film/search",
+    "/api/film/moviestv/search",
     query,
     page,
     signal,
