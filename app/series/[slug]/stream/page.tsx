@@ -9,11 +9,13 @@ import {
 } from "@/lib/moviebox";
 import { scrapeDetailBySlug } from "@/lib/lk21";
 import { isTvSlug, resolveTvStreamServers, tvTmdbId } from "@/lib/moviestv";
+import { fetchVidstormPlayData } from "@/lib/vidstorm";
 import { seriesToTitle } from "@/lib/series";
 import { ProviderHttpError } from "@/lib/scraper";
 import { PosterShelf } from "@/components/poster-shelf";
 import { FilmStreamSkeleton } from "@/components/film-stream-skeleton";
 import { MovieBoxDashPlayer } from "@/components/moviebox-dash-player";
+import { MoviesTvPlayer } from "@/components/moviestv-player";
 import { WatchTracker } from "@/components/watch-tracker";
 import { StreamSelect } from "@/components/stream-select";
 import { categoryBadgeClass } from "@/lib/ui";
@@ -125,6 +127,13 @@ async function TvSeriesStreamContent({
       : 0;
   const server = servers[activeIndex];
 
+  // Decode vidstorm's own stream sources + subtitles (ID/EN) for the native
+  // player. Falls back to the embed iframe if no sources are available.
+  const playData = await fetchVidstormPlayData(tmdbId, season, episode).catch(
+    () => ({ streams: [], subtitles: [] }),
+  );
+  const useNativePlayer = playData.streams.length > 0;
+
   const currentIndex = episodes.findIndex(
     (item) => item.season === season && item.number === episode,
   );
@@ -189,14 +198,23 @@ async function TvSeriesStreamContent({
         </div>
 
         <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-border-subtle bg-black">
-          <iframe
-            key={server.url}
-            src={server.url}
-            title={`Tonton ${detail.title} Season ${season} Episode ${episode} - ${server.name}`}
-            className="absolute inset-0 h-full w-full border-0"
-            allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
-            allowFullScreen
-          />
+          {useNativePlayer ? (
+            <MoviesTvPlayer
+              streams={playData.streams}
+              subtitles={playData.subtitles}
+              poster={detail.poster || undefined}
+              title={`Tonton ${detail.title} Season ${season} Episode ${episode}`}
+            />
+          ) : (
+            <iframe
+              key={server.url}
+              src={server.url}
+              title={`Tonton ${detail.title} Season ${season} Episode ${episode} - ${server.name}`}
+              className="absolute inset-0 h-full w-full border-0"
+              allow="autoplay; encrypted-media; fullscreen; picture-in-picture"
+              allowFullScreen
+            />
+          )}
         </div>
 
         <section
@@ -238,17 +256,6 @@ async function TvSeriesStreamContent({
               path={basePath}
               params={queryParams}
               clearOnChange={["server"]}
-            />
-            <StreamSelect
-              name="server"
-              label="Server"
-              value={String(activeIndex)}
-              options={servers.map((item, index) => ({
-                value: String(index),
-                label: item.name,
-              }))}
-              path={basePath}
-              params={queryParams}
             />
           </div>
         </section>
