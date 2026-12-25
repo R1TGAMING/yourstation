@@ -57,6 +57,15 @@ type MbPlayData = {
   streams?: MbPlayStream[];
 };
 
+type MbDownload = MbPlayStream & {
+  resolution?: unknown;
+  codecName?: unknown;
+};
+
+type MbDownloadData = {
+  downloads?: MbDownload[];
+};
+
 type MbCaption = {
   id?: unknown;
   lan?: unknown;
@@ -307,7 +316,8 @@ async function ensureToken(force = false): Promise<string> {
 function requiresFetchUrlHeader(path: string): boolean {
   return (
     path.startsWith("/wefeed-h5api-bff/detail") ||
-    path.startsWith("/wefeed-h5api-bff/subject/play")
+    path.startsWith("/wefeed-h5api-bff/subject/play") ||
+    path.startsWith("/wefeed-h5api-bff/subject/download")
   );
 }
 
@@ -592,21 +602,43 @@ async function fetchPlayStreams(
     detailPath,
     streamSignType: "1",
   });
-  const data = await api<MbPlayData>(
-    `/wefeed-h5api-bff/subject/play?${params}`,
-    { headers: { Referer: refererFor(detailPath) } },
-  );
-  const streams = (data.streams ?? []).flatMap((stream) => {
-    const url = text(stream.url);
-    if (!url) return [];
-    return [
-      {
-        id: text(stream.id),
-        format: text(stream.format) || "MP4",
-        resolution: text(stream.resolutions) || "360",
-        url,
-      },
-    ];
+  const [playData, downloadData] = await Promise.all([
+    api<MbPlayData>(`/wefeed-h5api-bff/subject/play?${params}`, {
+      headers: { Referer: refererFor(detailPath) },
+    }),
+    api<MbDownloadData>(
+      `/wefeed-h5api-bff/subject/download?${params}&lang=id`,
+      { headers: { Referer: refererFor(detailPath) } },
+    ).catch(() => ({ downloads: [] })),
+  ]);
+  const toStreams = (
+    list: (MbPlayStream & { resolution?: unknown })[] | undefined,
+  ) =>
+    (list ?? []).flatMap((stream) => {
+      const url = text(stream.url);
+      if (!url) return [];
+      const rawResolution = stream.resolutions ?? stream.resolution;
+      const resolution =
+        (typeof rawResolution === "number"
+          ? String(rawResolution)
+          : text(rawResolution)) || "360";
+      return [
+        {
+          id: text(stream.id),
+          format: text(stream.format) || "MP4",
+          resolution,
+          url,
+        },
+      ];
+    });
+  const seen = new Set<string>();
+  const streams = [
+    ...toStreams(downloadData.downloads),
+    ...toStreams(playData.streams),
+  ].filter((stream) => {
+    if (seen.has(stream.url)) return false;
+    seen.add(stream.url);
+    return true;
   });
   playCache.set(key, { expiresAt: Date.now() + PLAY_CACHE_TTL, streams });
   if (playCache.size > 200) playCache.clear();
