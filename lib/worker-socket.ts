@@ -28,6 +28,14 @@ function findHeaderEnd(bytes: Uint8Array): number {
   return -1;
 }
 
+function encodeHeaderText(value: string): Uint8Array<ArrayBuffer> {
+  const output = new Uint8Array(value.length);
+  for (let index = 0; index < value.length; index++) {
+    output[index] = value.charCodeAt(index) & 0xff;
+  }
+  return output;
+}
+
 function concatBytes(chunks: Uint8Array[], total?: number): Uint8Array<ArrayBuffer> {
   const length = total ?? chunks.reduce((sum, chunk) => sum + chunk.byteLength, 0);
   const output = new Uint8Array(length);
@@ -136,7 +144,7 @@ export async function socketFetch(
     "",
     "",
   ];
-  const headBytes = encoder.encode(lines.join("\r\n"));
+  const headBytes = encodeHeaderText(lines.join("\r\n"));
 
   const socket = connect(
     { hostname: target.hostname, port: target.port ? Number(target.port) : 443 },
