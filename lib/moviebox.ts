@@ -636,8 +636,8 @@ async function fetchPlayStreams(
     ...toStreams(downloadData.downloads),
     ...toStreams(playData.streams),
   ].filter((stream) => {
-    if (seen.has(stream.url)) return false;
-    seen.add(stream.url);
+    if (seen.has(stream.resolution)) return false;
+    seen.add(stream.resolution);
     return true;
   });
   playCache.set(key, { expiresAt: Date.now() + PLAY_CACHE_TTL, streams });
