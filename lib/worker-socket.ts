@@ -117,6 +117,65 @@ function buildResponse(
   });
 }
 
+class ChunkedDecoder {
+  private buffer = new Uint8Array(0);
+  private remaining = 0;
+  private needsCrlf = false;
+  public finished = false;
+
+  push(input: Uint8Array): Uint8Array[] {
+    const data = new Uint8Array(this.buffer.byteLength + input.byteLength);
+    data.set(this.buffer);
+    data.set(input, this.buffer.byteLength);
+    const output: Uint8Array[] = [];
+    let offset = 0;
+
+    while (offset < data.byteLength && !this.finished) {
+      if (this.needsCrlf) {
+        if (data.byteLength - offset < 2) break;
+        offset += 2;
+        this.needsCrlf = false;
+        continue;
+      }
+
+      if (this.remaining > 0) {
+        const take = Math.min(this.remaining, data.byteLength - offset);
+        output.push(data.subarray(offset, offset + take));
+        offset += take;
+        this.remaining -= take;
+        if (this.remaining === 0) this.needsCrlf = true;
+        continue;
+      }
+
+      let lineEnd = offset;
+      while (
+        lineEnd + 1 < data.byteLength &&
+        !(data[lineEnd] === 13 && data[lineEnd + 1] === 10)
+      ) {
+        lineEnd++;
+      }
+      if (lineEnd + 1 >= data.byteLength) break;
+
+      const size = Number.parseInt(
+        new TextDecoder()
+          .decode(data.subarray(offset, lineEnd))
+          .split(";")[0]
+          .trim(),
+        16,
+      );
+      offset = lineEnd + 2;
+      if (!Number.isFinite(size) || size <= 0) {
+        this.finished = true;
+        break;
+      }
+      this.remaining = size;
+    }
+
+    this.buffer = data.slice(offset);
+    return output;
+  }
+}
+
 // Cloudflare adds a non-removable CF-Worker header to outbound fetch()
 // requests. MovieBox rejects that header with HTTP 429, so Worker runtimes
 // speak raw HTTPS over a TCP socket instead.
@@ -257,5 +316,223 @@ export async function socketFetch(
     );
   } finally {
     await socket.close().catch(() => {});
+  }
+}
+
+export async function socketStream(
+  url: string,
+  init: SocketRequestInit = {},
+): Promise<Response> {
+  const target = new URL(url);
+  if (target.protocol !== "https:") {
+    throw new Error("Hanya HTTPS yang didukung");
+  }
+
+  const { connect } = await import("cloudflare:sockets");
+  const headers = Object.entries(init.headers ?? {})
+    .filter(([key]) => !/^(host|connection|content-length)$/i.test(key))
+    .map(([key, value]) => `${key}: ${value}`);
+  const headBytes = encodeHeaderText(
+    [
+      `${init.method ?? "GET"} ${target.pathname}${target.search} HTTP/1.1`,
+      `Host: ${target.host}`,
+      "Connection: keep-alive",
+      ...headers,
+      "",
+      "",
+    ].join("\r\n"),
+  );
+
+  const socket = connect(
+    { hostname: target.hostname, port: target.port ? Number(target.port) : 443 },
+    { secureTransport: "on", allowHalfOpen: true },
+  );
+  const deadline = Date.now() + REQUEST_TIMEOUT;
+  const remaining = () => Math.max(1, deadline - Date.now());
+  let closed = false;
+  const closeSocket = () => {
+    if (closed) return;
+    closed = true;
+    socket.close().catch(() => {});
+  };
+
+  let reader: ReadableStreamDefaultReader<Uint8Array> | undefined;
+  try {
+    await withTimeout(socket.opened, remaining(), closeSocket);
+    const writer = socket.writable.getWriter();
+    await withTimeout(writer.write(headBytes), remaining(), closeSocket);
+    reader = socket.readable.getReader();
+
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    let headerEnd = -1;
+    let status = 0;
+    let responseHeaders: Headers | null = null;
+    let contentLength: number | null = null;
+    let chunked = false;
+
+    while (headerEnd < 0) {
+      const { done, value } = await withTimeout(
+        reader.read(),
+        remaining(),
+        () => {
+          reader?.cancel().catch(() => {});
+          closeSocket();
+        },
+      );
+      if (value?.byteLength) {
+        chunks.push(value);
+        total += value.byteLength;
+      }
+      if (done) break;
+      if (total < 4) continue;
+
+      const raw = concatBytes(chunks, total);
+      headerEnd = findHeaderEnd(raw);
+      if (headerEnd < 0) continue;
+
+      const head = new TextDecoder("latin1").decode(raw.subarray(0, headerEnd));
+      const [statusLine, ...headerLines] = head.split("\r\n");
+      status = Number.parseInt(statusLine.split(" ")[1] ?? "", 10);
+      if (!Number.isFinite(status)) {
+        throw new Error("Status provider tidak valid");
+      }
+      responseHeaders = new Headers();
+      for (const line of headerLines) {
+        const separator = line.indexOf(":");
+        if (separator <= 0) continue;
+        responseHeaders.append(
+          line.slice(0, separator).trim(),
+          line.slice(separator + 1).trim(),
+        );
+      }
+      chunked = /\bchunked\b/i.test(
+        responseHeaders.get("transfer-encoding") ?? "",
+      );
+      const lengthHeader = responseHeaders.get("content-length");
+      if (lengthHeader && /^\d+$/.test(lengthHeader)) {
+        contentLength = Number.parseInt(lengthHeader, 10);
+      }
+    }
+
+    if (headerEnd < 0 || !responseHeaders) {
+      throw new Error("Respons provider tidak valid");
+    }
+
+    const raw = concatBytes(chunks, total);
+    const initialBody = raw.subarray(headerEnd + 4);
+    const activeReader = reader;
+    const writerHolder = { writer };
+
+    if (status === 204 || status === 304 || contentLength === 0) {
+      activeReader.cancel().catch(() => {});
+      closeSocket();
+      return new Response(null, { status, headers: responseHeaders });
+    }
+
+    let initial: Uint8Array = initialBody;
+    let bodyRemaining = contentLength;
+    const chunkDecoder = chunked ? new ChunkedDecoder() : null;
+    let finished = false;
+
+    const body = new ReadableStream<Uint8Array>({
+      async pull(controller) {
+        const emit = (bytes: Uint8Array) => {
+          if (!bytes.byteLength) return;
+          if (bodyRemaining !== null) {
+            if (bodyRemaining <= 0) return;
+            const take = Math.min(bodyRemaining, bytes.byteLength);
+            controller.enqueue(bytes.subarray(0, take));
+            bodyRemaining -= take;
+            if (bodyRemaining === 0) {
+              finished = true;
+              controller.close();
+              activeReader.cancel().catch(() => {});
+              void writerHolder.writer;
+              closeSocket();
+            }
+            return;
+          }
+          controller.enqueue(bytes);
+        };
+
+        if (initial.byteLength) {
+          const bytes = initial;
+          initial = new Uint8Array(0);
+          if (chunkDecoder) {
+            const output = chunkDecoder.push(bytes);
+            for (const part of output) emit(part);
+            if (chunkDecoder.finished) {
+              finished = true;
+              controller.close();
+              activeReader.cancel().catch(() => {});
+              void writerHolder.writer;
+              closeSocket();
+            }
+          } else {
+            emit(bytes);
+          }
+          return;
+        }
+
+        while (!finished) {
+          let result: ReadableStreamReadResult<Uint8Array>;
+          try {
+            result = await withTimeout(activeReader.read(), 30000, () => {
+              activeReader.cancel().catch(() => {});
+              closeSocket();
+            });
+          } catch (error) {
+            if (!finished) {
+              finished = true;
+              controller.error(error);
+            }
+            closeSocket();
+            return;
+          }
+
+          if (result.value?.byteLength) {
+            if (chunkDecoder) {
+              const output = chunkDecoder.push(result.value);
+              for (const part of output) {
+                if (finished) break;
+                emit(part);
+              }
+              if (chunkDecoder.finished && !finished) {
+                finished = true;
+                controller.close();
+                activeReader.cancel().catch(() => {});
+                void writerHolder.writer;
+                closeSocket();
+              }
+            } else {
+              emit(result.value);
+            }
+            return;
+          }
+
+          if (result.done) {
+            if (!finished) {
+              finished = true;
+              controller.close();
+            }
+            closeSocket();
+            return;
+          }
+        }
+      },
+      cancel() {
+        finished = true;
+        activeReader.cancel().catch(() => {});
+        void writerHolder.writer;
+        closeSocket();
+      },
+    });
+
+    return new Response(body, { status, headers: responseHeaders });
+  } catch (error) {
+    reader?.cancel().catch(() => {});
+    closeSocket();
+    throw error;
   }
 }

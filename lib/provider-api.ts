@@ -5,6 +5,7 @@ import * as lk21 from "@/lib/lk21";
 import * as moviestv from "@/lib/moviestv";
 import * as moviebox from "@/lib/moviebox";
 import * as samehadaku from "@/lib/samehadaku";
+import { isCloudflareWorker, socketFetch, socketStream } from "@/lib/worker-socket";
 
 type Category = "film" | "series" | "anime";
 
@@ -114,11 +115,11 @@ async function handleSeriesStream(
     const range = request.headers.get("range");
     if (range) headers.Range = range;
 
-    const upstream = await fetch(stream.url, {
-      headers,
-      cache: "no-store",
-    });
+    const upstream = isCloudflareWorker()
+      ? await socketStream(stream.url, { headers })
+      : await fetch(stream.url, { headers, cache: "no-store" });
     if (!upstream.ok && upstream.status !== 206) {
+      await upstream.body?.cancel().catch(() => {});
       return new Response("Gagal mengambil stream", { status: upstream.status });
     }
 
@@ -135,8 +136,15 @@ async function handleSeriesStream(
       if (value) responseHeaders.set(name, value);
     }
     responseHeaders.set("Cache-Control", "no-store");
+    if (method === "HEAD") {
+      await upstream.body?.cancel().catch(() => {});
+      return new Response(null, {
+        status: upstream.status,
+        headers: responseHeaders,
+      });
+    }
 
-    return new Response(method === "HEAD" ? null : upstream.body, {
+    return new Response(upstream.body, {
       status: upstream.status,
       headers: responseHeaders,
     });
@@ -180,15 +188,16 @@ async function handleSeriesCaption(
       return new Response("Subtitle tidak tersedia", { status: 404 });
     }
 
-    const upstream = await fetch(caption.url, {
-      headers: {
-        "User-Agent": moviebox.MOVIEBOX_USER_AGENT,
-        Referer: moviebox.movieBoxReferer(detailPath),
-        Accept: "*/*",
-      },
-      cache: "no-store",
-    });
+    const captionHeaders = {
+      "User-Agent": moviebox.MOVIEBOX_USER_AGENT,
+      Referer: moviebox.movieBoxReferer(detailPath),
+      Accept: "*/*",
+    };
+    const upstream = isCloudflareWorker()
+      ? await socketFetch(caption.url, { headers: captionHeaders })
+      : await fetch(caption.url, { headers: captionHeaders, cache: "no-store" });
     if (!upstream.ok) {
+      await upstream.body?.cancel().catch(() => {});
       return new Response("Gagal mengambil subtitle", {
         status: upstream.status,
       });
