@@ -1,9 +1,31 @@
-import sharp from "sharp";
 import { isAllowedPosterHost } from "@/lib/poster";
 
 const MAX_BYTES = 12 * 1024 * 1024;
 const FETCH_TIMEOUT = 10_000;
 const CACHE_CONTROL = "public, max-age=31536000, s-maxage=31536000, immutable";
+
+type ImagesBinding = {
+  input(stream: ReadableStream<Uint8Array>): {
+    output(options: {
+      format: "image/webp";
+      quality?: number;
+    }): Promise<{
+      response(options?: { headers?: HeadersInit }): Response;
+    }>;
+  };
+};
+
+async function getImagesBinding(): Promise<ImagesBinding | undefined> {
+  try {
+    const runtime = "cloudflare:workers";
+    const mod = (await import(/* @vite-ignore */ runtime)) as {
+      env?: { IMAGES?: ImagesBinding };
+    };
+    return mod.env?.IMAGES;
+  } catch {
+    return undefined;
+  }
+}
 
 function fail(status: number, message: string): Response {
   return new Response(message, {
@@ -47,23 +69,38 @@ export async function GET(request: Request): Promise<Response> {
     const length = Number(upstream.headers.get("content-length") ?? "0");
     if (length > MAX_BYTES) return fail(413, "Poster terlalu besar");
 
-    const buffer = Buffer.from(await upstream.arrayBuffer());
-    if (buffer.byteLength > MAX_BYTES) return fail(413, "Poster terlalu besar");
+    const bytes = new Uint8Array(await upstream.arrayBuffer());
+    if (bytes.byteLength > MAX_BYTES) return fail(413, "Poster terlalu besar");
 
-    const webp = await sharp(buffer)
-      .rotate()
-      .webp({ quality: 80, effort: 4 })
-      .toBuffer();
+    const images = await getImagesBinding();
+    if (images) {
+      try {
+        const body = new Response(bytes).body;
+        if (body) {
+          const result = await images
+            .input(body)
+            .output({ format: "image/webp", quality: 80 });
+          return result.response({
+            headers: { "Cache-Control": CACHE_CONTROL },
+          });
+        }
+      } catch (error) {
+        console.warn(
+          "Cloudflare Images gagal mengonversi poster, memakai gambar asli:",
+          error,
+        );
+      }
+    }
 
-    return new Response(new Uint8Array(webp), {
+    return new Response(bytes, {
       headers: {
-        "Content-Type": "image/webp",
-        "Content-Length": String(webp.byteLength),
+        "Content-Type": contentType,
+        "Content-Length": String(bytes.byteLength),
         "Cache-Control": CACHE_CONTROL,
       },
     });
   } catch (error) {
-    console.error("Gagal mengonversi poster ke webp:", error);
-    return fail(502, "Gagal mengonversi poster");
+    console.error("Gagal mengambil poster:", error);
+    return fail(502, "Gagal mengambil poster");
   }
 }
