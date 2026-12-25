@@ -15,6 +15,7 @@ import { PosterShelf } from "@/components/poster-shelf";
 import { FilmStreamSkeleton } from "@/components/film-stream-skeleton";
 import { MovieBoxDashPlayer } from "@/components/moviebox-dash-player";
 import { WatchTracker } from "@/components/watch-tracker";
+import { StreamSelect } from "@/components/stream-select";
 import { categoryBadgeClass } from "@/lib/ui";
 import { posterSrc } from "@/lib/poster";
 
@@ -104,7 +105,12 @@ async function TvSeriesStreamContent({
   const active: TvEmbedEpisode =
     episodes.find(
       (item) => item.season === requestedSeason && item.number === requestedEpisode,
-    ) ?? episodes[0] ?? { season: requestedSeason ?? 1, number: requestedEpisode ?? 1 };
+    ) ??
+    // If only a season is chosen, default to that season's first episode.
+    (requestedSeason !== undefined
+      ? episodes.find((item) => item.season === requestedSeason)
+      : undefined) ??
+    episodes[0] ?? { season: requestedSeason ?? 1, number: requestedEpisode ?? 1 };
 
   const season = active.season;
   const episode = active.number;
@@ -140,6 +146,12 @@ async function TvSeriesStreamContent({
 
   const seasonNumbers = [...new Set(episodes.map((item) => item.season))];
   const seasonEpisodes = episodes.filter((item) => item.season === season);
+  const basePath = `/series/${encodeURIComponent(slug)}/stream`;
+  const queryParams: Record<string, string> = {
+    season: String(season),
+    episode: String(episode),
+    server: String(activeIndex),
+  };
 
   return (
     <main aria-label="Tonton Series" className="flex-1">
@@ -188,101 +200,58 @@ async function TvSeriesStreamContent({
         </div>
 
         <section
-          aria-labelledby="server-heading"
+          aria-labelledby="pilih-stream-heading"
           className="flex flex-col gap-gutter-md"
         >
           <h2
-            id="server-heading"
+            id="pilih-stream-heading"
             className="font-headline text-headline-md text-on-surface"
           >
-            Server Streaming
+            Pilih Tontonan
           </h2>
-          <ul className="grid grid-cols-1 gap-gutter-sm sm:grid-cols-2">
-            {servers.map((item, index) => {
-              const current = index === activeIndex;
-              return (
-                <li key={item.name}>
-                  <Link
-                    href={episodeHref(slug, season, episode, undefined, index)}
-                    aria-current={current ? "true" : undefined}
-                    className={`flex items-center rounded border px-3 py-2.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                      current
-                        ? "border-primary bg-surface-pill"
-                        : "border-border-subtle bg-surface-elevated hover:border-border-strong hover:bg-surface-hover"
-                    }`}
-                  >
-                    <span className="font-label text-label-md text-on-surface">
-                      {item.name}
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+          <div className="flex flex-col gap-gutter-sm sm:flex-row sm:items-end">
+            {seasonNumbers.length > 1 ? (
+              <StreamSelect
+                name="season"
+                label="Season"
+                value={String(season)}
+                options={seasonNumbers.map((value) => ({
+                  value: String(value),
+                  label: `Season ${value}`,
+                }))}
+                path={basePath}
+                params={queryParams}
+                clearOnChange={["episode", "server"]}
+              />
+            ) : null}
+            <StreamSelect
+              name="episode"
+              label="Episode"
+              value={String(episode)}
+              options={seasonEpisodes.map((item) => ({
+                value: String(item.number),
+                label:
+                  item.title && item.title !== `Episode ${item.number}`
+                    ? `Episode ${item.number} — ${item.title}`
+                    : `Episode ${item.number}`,
+              }))}
+              path={basePath}
+              params={queryParams}
+              clearOnChange={["server"]}
+            />
+            <StreamSelect
+              name="server"
+              label="Server"
+              value={String(activeIndex)}
+              options={servers.map((item, index) => ({
+                value: String(index),
+                label: item.name,
+              }))}
+              path={basePath}
+              params={queryParams}
+            />
+          </div>
         </section>
-
-        {seasonNumbers.length > 0 ? (
-          <section
-            aria-labelledby="episode-heading"
-            className="flex flex-col gap-gutter-md"
-          >
-            <h2
-              id="episode-heading"
-              className="font-headline text-headline-md text-on-surface"
-            >
-              Episode
-            </h2>
-            <div className="flex flex-col gap-gutter-sm">
-              {seasonNumbers.length > 1 ? (
-                <div
-                  className="flex flex-wrap items-center gap-gutter-xs"
-                  role="group"
-                  aria-label="Pilih season"
-                >
-                  {seasonNumbers.map((value) => {
-                    const isActive = value === season;
-                    return (
-                      <Link
-                        key={value}
-                        href={episodeHref(slug, value, 1)}
-                        aria-current={isActive ? "true" : undefined}
-                        className={`rounded-full border px-3 py-1 font-label text-label-md transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                          isActive
-                            ? "border-border-strong bg-surface-pill text-on-surface"
-                            : "border-border-subtle bg-surface-elevated text-on-surface-muted hover:text-on-surface"
-                        }`}
-                      >
-                        Season {value}
-                      </Link>
-                    );
-                  })}
-                </div>
-              ) : null}
-              <ul className="grid grid-cols-2 gap-gutter-sm sm:grid-cols-3 lg:grid-cols-4">
-                {seasonEpisodes.map((item) => {
-                  const isActive = item.number === episode;
-                  return (
-                    <li key={item.slug}>
-                      <Link
-                        href={episodeHref(slug, item.season, item.number)}
-                        aria-current={isActive ? "true" : undefined}
-                        className={`flex items-center gap-gutter-sm rounded border px-3 py-2.5 transition-colors duration-150 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary ${
-                          isActive
-                            ? "border-primary bg-surface-pill"
-                            : "border-border-subtle bg-surface-elevated hover:border-border-strong hover:bg-surface-hover"
-                        }`}
-                      >
-                        <span className="min-w-0 flex-1 truncate font-label text-label-md text-on-surface">
-                          Episode {item.number}
-                        </span>
-                      </Link>
-                    </li>
-                  );
-                })}
-              </ul>
-            </div>
-          </section>
-        ) : null}
 
         {previousEpisode || nextEpisode ? (
           <nav
