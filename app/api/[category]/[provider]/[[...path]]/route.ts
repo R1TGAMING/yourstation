@@ -7,7 +7,7 @@ type Context = {
 };
 
 function isUncacheablePath(pathname: string): boolean {
-  return pathname.includes("/stream");
+  return pathname.includes("/stream") || pathname.includes("/dash/");
 }
 
 async function respondWithCache(

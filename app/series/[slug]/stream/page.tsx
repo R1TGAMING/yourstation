@@ -11,6 +11,7 @@ import { seriesToTitle } from "@/lib/series";
 import { ProviderHttpError } from "@/lib/scraper";
 import { PosterShelf } from "@/components/poster-shelf";
 import { FilmStreamSkeleton } from "@/components/film-stream-skeleton";
+import { MovieBoxDashPlayer } from "@/components/moviebox-dash-player";
 import { WatchTracker } from "@/components/watch-tracker";
 import { categoryBadgeClass } from "@/lib/ui";
 import { posterSrc } from "@/lib/poster";
@@ -117,14 +118,33 @@ async function SeriesStreamContent({ slug, searchParams }: SeriesStreamContentPr
     .map(seriesToTitle);
 
   const streamSrc = activeStream
-    ? `/api/series/moviebox/stream?${new URLSearchParams({
+    ? activeStream.source === "dash"
+      ? `/api/series/moviebox/dash/${encodeURIComponent(subjectId)}/${encodeURIComponent(detail.slug)}/${season}/${episode}/${activeStream.resolution}/index_web.mpd`
+      : `/api/series/moviebox/stream?${new URLSearchParams({
+          subjectId,
+          detailPath: detail.slug,
+          se: String(season),
+          ep: String(episode),
+          res: activeStream.resolution,
+        })}`
+    : null;
+
+  const captionTracks = data.captions.map((caption, index) => (
+    <track
+      key={caption.lan}
+      kind="subtitles"
+      label={captionLabel(caption)}
+      srcLang={caption.lan === "in_id" ? "id" : caption.lan}
+      default={index === 0}
+      src={`/api/series/moviebox/caption?${new URLSearchParams({
         subjectId,
         detailPath: detail.slug,
         se: String(season),
         ep: String(episode),
-        res: activeStream.resolution,
-      })}`
-    : null;
+        lang: caption.lan,
+      })}`}
+    />
+  ));
 
   return (
     <main aria-label="Tonton Series" className="flex-1">
@@ -166,32 +186,27 @@ async function SeriesStreamContent({ slug, searchParams }: SeriesStreamContentPr
 
         <div className="relative aspect-video w-full overflow-hidden rounded-lg border border-border-subtle bg-black">
           {streamSrc ? (
-            <video
-              key={streamSrc}
-              controls
-              playsInline
-              preload="metadata"
-              poster={posterSrc(detail.poster) || undefined}
-              className="absolute inset-0 h-full w-full bg-black"
-            >
-              <source src={streamSrc} />
-              {data.captions.map((caption, index) => (
-                <track
-                  key={caption.lan}
-                  kind="subtitles"
-                  label={captionLabel(caption)}
-                  srcLang={caption.lan === "in_id" ? "id" : caption.lan}
-                  default={index === 0}
-                  src={`/api/series/moviebox/caption?${new URLSearchParams({
-                    subjectId,
-                    detailPath: detail.slug,
-                    se: String(season),
-                    ep: String(episode),
-                    lang: caption.lan,
-                  })}`}
-                />
-              ))}
-            </video>
+            activeStream?.source === "dash" ? (
+              <MovieBoxDashPlayer
+                key={streamSrc}
+                src={streamSrc}
+                poster={posterSrc(detail.poster) || undefined}
+              >
+                {captionTracks}
+              </MovieBoxDashPlayer>
+            ) : (
+              <video
+                key={streamSrc}
+                controls
+                playsInline
+                preload="metadata"
+                poster={posterSrc(detail.poster) || undefined}
+                className="absolute inset-0 h-full w-full bg-black"
+              >
+                <source src={streamSrc} />
+                {captionTracks}
+              </video>
+            )
           ) : (
             <div className="absolute inset-0 flex items-center justify-center px-gutter-lg text-center font-body text-body-md text-on-surface-muted">
               Stream belum tersedia untuk episode ini.

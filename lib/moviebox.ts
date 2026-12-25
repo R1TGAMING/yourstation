@@ -50,11 +50,21 @@ type MbPlayStream = {
   format?: unknown;
   resolutions?: unknown;
   size?: unknown;
+  duration?: unknown;
   url?: unknown;
+};
+
+type MbDashStream = {
+  id?: unknown;
+  url?: unknown;
+  resolutions?: unknown;
+  signCookie?: unknown;
+  signHeaderKey?: unknown;
 };
 
 type MbPlayData = {
   streams?: MbPlayStream[];
+  dash?: MbDashStream[];
 };
 
 type MbDownload = MbPlayStream & {
@@ -78,6 +88,14 @@ export type MovieBoxStream = {
   format: string;
   resolution: string;
   url: string;
+  source: "mp4" | "dash";
+};
+
+export type MovieBoxDash = {
+  url: string;
+  resolutions: string[];
+  signHeaderKey: string;
+  signCookie: string;
 };
 
 export type MovieBoxCaption = {
@@ -95,10 +113,16 @@ export type MovieBoxSeriesStream = {
   captions: { lan: string; lanName: string }[];
 };
 
+type PlayBundle = {
+  streams: MovieBoxStream[];
+  dash: MovieBoxDash | null;
+  captionSource: { id: string; format: string } | null;
+};
+
 let tokenCache: { token: string; expiresAt: number } | null = null;
 const playCache = new Map<
   string,
-  { expiresAt: number; streams: MovieBoxStream[] }
+  { expiresAt: number; bundle: PlayBundle }
 >();
 const adultCache = new Map<string, { expiresAt: number; adult: boolean }>();
 const ADULT_CACHE_TTL = 30 * 60 * 1000;
@@ -585,15 +609,45 @@ function refererFor(detailPath: string): string {
   return `${BASE_URL}/movies/${detailPath}`;
 }
 
-async function fetchPlayStreams(
+// MovieBox serves play-only MP4 streams from bcdnxw, which rejects Cloudflare
+// Worker egress with HTTP 427. Download streams and the DASH CDN stay reachable.
+const BLOCKED_PLAY_HOSTS = new Set(["bcdnxw.hakunaymatata.com"]);
+
+function isReachablePlayUrl(url: string): boolean {
+  try {
+    return !BLOCKED_PLAY_HOSTS.has(new URL(url).hostname);
+  } catch {
+    return false;
+  }
+}
+
+// MovieBox returns a short preview clip (empty resolution, ~20s) instead of
+// the episode when the upstream preview gate is active. Treat it as a promo
+// and never expose it as a playable "360p" episode.
+const PROMO_MAX_DURATION = 90;
+
+function isPromoStream(stream: {
+  duration?: unknown;
+  resolutions?: unknown;
+  resolution?: unknown;
+}): boolean {
+  const raw = stream.resolutions ?? stream.resolution;
+  const resolution =
+    typeof raw === "number" ? String(raw) : text(raw);
+  if (!resolution || resolution === "0") return true;
+  const duration = toInteger(stream.duration);
+  return duration > 0 && duration <= PROMO_MAX_DURATION;
+}
+
+async function fetchPlayBundle(
   subjectId: string,
   detailPath: string,
   season: number,
   episode: number,
-): Promise<MovieBoxStream[]> {
+): Promise<PlayBundle> {
   const key = `${subjectId}:${detailPath}:${season}:${episode}`;
   const cached = playCache.get(key);
-  if (cached && cached.expiresAt > Date.now()) return cached.streams;
+  if (cached && cached.expiresAt > Date.now()) return cached.bundle;
 
   const params = new URLSearchParams({
     subjectId,
@@ -614,35 +668,80 @@ async function fetchPlayStreams(
   const toStreams = (
     list: (MbPlayStream & { resolution?: unknown })[] | undefined,
   ) =>
-    (list ?? []).flatMap((stream) => {
-      const url = text(stream.url);
-      if (!url) return [];
-      const rawResolution = stream.resolutions ?? stream.resolution;
-      const resolution =
-        (typeof rawResolution === "number"
-          ? String(rawResolution)
-          : text(rawResolution)) || "360";
-      return [
-        {
-          id: text(stream.id),
-          format: text(stream.format) || "MP4",
-          resolution,
-          url,
-        },
-      ];
-    });
+    (list ?? [])
+      .filter((stream) => !isPromoStream(stream))
+      .flatMap((stream): MovieBoxStream[] => {
+        const url = text(stream.url);
+        if (!url) return [];
+        const rawResolution = stream.resolutions ?? stream.resolution;
+        const resolution =
+          (typeof rawResolution === "number"
+            ? String(rawResolution)
+            : text(rawResolution)) || "360";
+        return [
+          {
+            id: text(stream.id),
+            format: text(stream.format) || "MP4",
+            resolution,
+            url,
+            source: "mp4",
+          },
+        ];
+      });
+
+  const downloadStreams = toStreams(downloadData.downloads);
+  const playStreams = toStreams(playData.streams);
+  const dashRaw = (playData.dash ?? []).find((item) => text(item.url));
+  const dash: MovieBoxDash | null = dashRaw
+    ? {
+        url: text(dashRaw.url),
+        resolutions: text(dashRaw.resolutions)
+          .split(",")
+          .map((value) => value.trim())
+          .filter(Boolean),
+        signHeaderKey: text(dashRaw.signHeaderKey),
+        signCookie: text(dashRaw.signCookie),
+      }
+    : null;
+
   const seen = new Set<string>();
-  const streams = [
-    ...toStreams(downloadData.downloads),
-    ...toStreams(playData.streams),
-  ].filter((stream) => {
-    if (seen.has(stream.resolution)) return false;
+  const streams: MovieBoxStream[] = [];
+  const add = (stream: MovieBoxStream) => {
+    if (seen.has(stream.resolution)) return;
     seen.add(stream.resolution);
-    return true;
-  });
-  playCache.set(key, { expiresAt: Date.now() + PLAY_CACHE_TTL, streams });
+    streams.push(stream);
+  };
+  downloadStreams.forEach(add);
+  playStreams
+    .filter((stream) => isReachablePlayUrl(stream.url))
+    .forEach(add);
+  if (dash && dashRaw) {
+    for (const resolution of dash.resolutions) {
+      add({
+        id: text(dashRaw.id),
+        format: "DASH",
+        resolution,
+        url: "",
+        source: "dash",
+      });
+    }
+  }
+
+  const captionCandidate =
+    [...playStreams, ...downloadStreams].find((stream) => stream.id) ??
+    (dash && dashRaw && text(dashRaw.id)
+      ? { id: text(dashRaw.id), format: "DASH" }
+      : null);
+  const bundle: PlayBundle = {
+    streams,
+    dash,
+    captionSource: captionCandidate
+      ? { id: captionCandidate.id, format: captionCandidate.format }
+      : null,
+  };
+  playCache.set(key, { expiresAt: Date.now() + PLAY_CACHE_TTL, bundle });
   if (playCache.size > 200) playCache.clear();
-  return streams;
+  return bundle;
 }
 
 async function fetchCaptionList(
@@ -650,13 +749,12 @@ async function fetchCaptionList(
   detailPath: string,
   season: number,
   episode: number,
-  streams: MovieBoxStream[],
+  captionSource: PlayBundle["captionSource"],
 ): Promise<MovieBoxCaption[]> {
-  const first = streams[0];
-  if (!first?.id) return [];
+  if (!captionSource?.id) return [];
   const params = new URLSearchParams({
-    format: first.format,
-    id: first.id,
+    format: captionSource.format,
+    id: captionSource.id,
     subjectId,
   });
   const data = await api<{ captions?: MbCaption[] }>(
@@ -677,7 +775,16 @@ export async function playMovieBoxEpisode(
   season: number,
   episode: number,
 ): Promise<MovieBoxStream[]> {
-  return fetchPlayStreams(subjectId, detailPath, season, episode);
+  return (await fetchPlayBundle(subjectId, detailPath, season, episode)).streams;
+}
+
+export async function playMovieBoxDash(
+  subjectId: string,
+  detailPath: string,
+  season: number,
+  episode: number,
+): Promise<MovieBoxDash | null> {
+  return (await fetchPlayBundle(subjectId, detailPath, season, episode)).dash;
 }
 
 export function movieBoxReferer(detailPath: string): string {
@@ -691,13 +798,13 @@ export async function findMovieBoxCaption(
   episode: number,
   lang: string,
 ): Promise<MovieBoxCaption | null> {
-  const streams = await fetchPlayStreams(subjectId, detailPath, season, episode);
+  const bundle = await fetchPlayBundle(subjectId, detailPath, season, episode);
   const captions = await fetchCaptionList(
     subjectId,
     detailPath,
     season,
     episode,
-    streams,
+    bundle.captionSource,
   );
   return captions.find((caption) => caption.lan === lang) ?? null;
 }
@@ -720,13 +827,19 @@ export async function getMovieBoxSeriesStream(
   const season = target.season;
   const episode = target.number;
 
-  const streams = await fetchPlayStreams(subjectId, detail.slug, season, episode);
+  const bundle = await fetchPlayBundle(
+    subjectId,
+    detail.slug,
+    season,
+    episode,
+  );
+  const streams = bundle.streams;
   const captions = await fetchCaptionList(
     subjectId,
     detail.slug,
     season,
     episode,
-    streams,
+    bundle.captionSource,
   )
     .then((list) => {
       const preferred = list.filter((caption) =>

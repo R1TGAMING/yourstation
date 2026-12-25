@@ -102,7 +102,9 @@ async function handleSeriesStream(
       ep,
     );
     const stream =
-      streams.find((item) => item.resolution === res) ?? streams[0];
+      streams.find(
+        (item) => item.source === "mp4" && item.resolution === res,
+      ) ?? streams.find((item) => item.source === "mp4");
     if (!stream) {
       return new Response("Stream tidak tersedia", { status: 404 });
     }
@@ -150,6 +152,102 @@ async function handleSeriesStream(
     });
   } catch (error) {
     console.error("Gagal proxy stream MovieBox:", error);
+    return new Response("Gagal mengambil stream", { status: 502 });
+  }
+}
+
+const DASH_FILE_PATTERN =
+  /^(?:index_web\.mpd|(?:init|chunk)-stream\d+(?:-\d+)?\.m4s)$/;
+const DASH_HEADER_PATTERN = /^[A-Za-z0-9-]+$/;
+
+async function handleSeriesDash(
+  request: Request,
+  rest: string[],
+  method: "GET" | "HEAD",
+): Promise<Response> {
+  const [subjectId = "", detailPath = "", seRaw = "", epRaw = "", res = "", file = ""] =
+    rest;
+  const se = Number.parseInt(seRaw, 10);
+  const ep = Number.parseInt(epRaw, 10);
+
+  if (
+    rest.length !== 6 ||
+    !/^\d+$/.test(subjectId) ||
+    !DETAIL_PATH_PATTERN.test(detailPath) ||
+    !Number.isFinite(se) ||
+    se < 1 ||
+    !Number.isFinite(ep) ||
+    ep < 1 ||
+    !/^\d{3,4}$/.test(res) ||
+    !DASH_FILE_PATTERN.test(file)
+  ) {
+    return new Response("Permintaan stream tidak valid", { status: 400 });
+  }
+
+  try {
+    const dash = await moviebox.playMovieBoxDash(subjectId, detailPath, se, ep);
+    if (!dash || !dash.resolutions.includes(res)) {
+      return new Response("Stream tidak tersedia", { status: 404 });
+    }
+
+    const target = new URL(file, dash.url);
+    if (target.hostname !== new URL(dash.url).hostname) {
+      return new Response("Permintaan stream tidak valid", { status: 400 });
+    }
+
+    const headers: Record<string, string> = {
+      "User-Agent": moviebox.MOVIEBOX_USER_AGENT,
+      Referer: moviebox.movieBoxReferer(detailPath),
+      Accept: "*/*",
+    };
+    if (
+      dash.signHeaderKey &&
+      dash.signCookie &&
+      DASH_HEADER_PATTERN.test(dash.signHeaderKey)
+    ) {
+      headers[dash.signHeaderKey] = dash.signCookie;
+    }
+    const range = request.headers.get("range");
+    if (range) headers.Range = range;
+
+    const upstream = isCloudflareWorker()
+      ? await socketStream(target.href, { headers })
+      : await fetch(target.href, { headers, cache: "no-store" });
+    if (!upstream.ok && upstream.status !== 206) {
+      await upstream.body?.cancel().catch(() => {});
+      return new Response("Gagal mengambil stream", { status: upstream.status });
+    }
+
+    const responseHeaders = new Headers();
+    for (const name of [
+      "content-type",
+      "content-length",
+      "content-range",
+      "accept-ranges",
+      "last-modified",
+      "etag",
+    ]) {
+      const value = upstream.headers.get(name);
+      if (value) responseHeaders.set(name, value);
+    }
+    if (file === "index_web.mpd") {
+      responseHeaders.set("Content-Type", "application/dash+xml; charset=utf-8");
+    }
+    responseHeaders.set("Cache-Control", "no-store");
+    if (method === "HEAD") {
+      await upstream.body?.cancel().catch(() => {});
+      return new Response(null, {
+        status: upstream.status,
+        headers: responseHeaders,
+      });
+    }
+
+    return new Response(upstream.body, {
+      status: upstream.status,
+      headers: responseHeaders,
+    });
+  } catch (error) {
+    console.error("Gagal proxy stream DASH MovieBox:", error);
     return new Response("Gagal mengambil stream", { status: 502 });
   }
 }
@@ -286,6 +384,8 @@ const apiProviders: Record<Category, Record<string, ProviderApi>> = {
       custom: {
         stream: (request, rest, method) =>
           handleSeriesStream(request, rest, method),
+        dash: (request, rest, method) =>
+          handleSeriesDash(request, rest, method),
         caption: (request) => handleSeriesCaption(request),
       },
     },
