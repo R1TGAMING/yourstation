@@ -1,6 +1,7 @@
 import { cached } from "@/lib/cache";
 import type { Film, FilmDetail, Episode } from "@/lib/film";
 import { ProviderHttpError } from "@/lib/scraper";
+import { isCloudflareWorker, socketFetch } from "@/lib/worker-socket";
 
 const BASE_URL = "https://movieboxhd.net";
 const HOST = "movieboxhd.net";
@@ -217,15 +218,57 @@ async function isAdultDetail(detailPath: string): Promise<boolean> {
 async function filterSafeSeries(items: MbItem[] | undefined): Promise<Film[]> {
   const candidates = (items ?? []).filter(
     (item) =>
-      toInteger(item.subjectType) === SERIES_SUBJECT_TYPE && !hasAdultGenre(item),
+      toInteger(item.subjectType) === SERIES_SUBJECT_TYPE &&
+      item.isPornographic !== true &&
+      !hasAdultGenre(item),
   );
   const checks = await Promise.all(
     candidates.map(async (item) => ({
       item,
-      adult: await isAdultDetail(text(item.detailPath)),
+      // List responses usually include the adult flag; only inspect detail when
+      // the provider omits it, instead of one request per card.
+      adult:
+        item.isPornographic === false
+          ? false
+          : await isAdultDetail(text(item.detailPath)),
     })),
   );
   return toSeriesList(checks.filter(({ adult }) => !adult).map(({ item }) => item));
+}
+
+const RETRY_ATTEMPTS = 2;
+const RETRY_DELAY_MS = 500;
+
+function sleep(ms: number): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+async function fetchMovieBox(url: string, init: RequestInit): Promise<Response> {
+  for (let attempt = 0; ; attempt++) {
+    const response = isCloudflareWorker()
+      ? await socketFetch(url, {
+          method: init.method,
+          headers: init.headers as Record<string, string> | undefined,
+          body: typeof init.body === "string" ? init.body : undefined,
+        })
+      : await fetch(url, {
+          ...init,
+          signal: AbortSignal.timeout(REQUEST_TIMEOUT),
+        });
+    if (
+      attempt >= RETRY_ATTEMPTS ||
+      (response.status !== 429 && response.status < 500)
+    ) {
+      return response;
+    }
+    const retryAfter = Number(response.headers.get("retry-after"));
+    const delay =
+      Number.isFinite(retryAfter) && retryAfter > 0
+        ? Math.min(retryAfter * 1000, 2000)
+        : RETRY_DELAY_MS * (attempt + 1);
+    await response.body?.cancel().catch(() => {});
+    await sleep(delay);
+  }
 }
 
 async function ensureToken(force = false): Promise<string> {
@@ -233,11 +276,10 @@ async function ensureToken(force = false): Promise<string> {
     return tokenCache.token;
   }
 
-  const response = await fetch(`${BASE_URL}/wefeed-h5api-bff/home?host=${HOST}`, {
-    headers: baseHeaders(),
-    cache: "no-store",
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT),
-  });
+  const response = await fetchMovieBox(
+    `${BASE_URL}/wefeed-h5api-bff/home?host=${HOST}`,
+    { headers: baseHeaders(), cache: "no-store" },
+  );
 
   let token = "";
   const xUser = response.headers.get("x-user");
@@ -289,7 +331,7 @@ async function apiRequest<T>(
   retry = true,
 ): Promise<T> {
   const token = await ensureToken();
-  const response = await fetch(`${BASE_URL}${path}`, {
+  const response = await fetchMovieBox(`${BASE_URL}${path}`, {
     ...options,
     headers: baseHeaders({
       Authorization: `Bearer ${token}`,
@@ -298,7 +340,6 @@ async function apiRequest<T>(
       ...(options.headers as Record<string, string> | undefined),
     }),
     cache: "no-store",
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT),
   });
 
   let payload: { code?: unknown; data?: unknown };
