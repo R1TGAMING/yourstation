@@ -3,7 +3,9 @@ import type { Film, FilmDetail } from "@/lib/film";
 import { scrapeMovieBoxSeriesDetail } from "@/lib/moviebox";
 import {
   isMovieSlug,
+  isTvSlug,
   scrapeMovieDetail,
+  scrapeTvSeriesDetail,
   searchMovies,
 } from "@/lib/moviestv";
 import {
@@ -104,6 +106,12 @@ async function resolveMoviesTvUrl(title: string, year: number | null): Promise<s
 
 // Detail links are keyed by slug only, so resolve whichever provider owns it.
 export async function scrapeDetailBySlug(slug: string): Promise<FilmDetail> {
+  if (isTvSlug(slug)) {
+    // MoviesTV series expose an episode picker from `episodes`, so leave
+    // `providers` unset and let the detail page render EpisodePicker.
+    return scrapeTvSeriesDetail(slug);
+  }
+
   if (isMovieSlug(slug)) {
     const detail = await scrapeMovieDetail(slug);
     const lk21Url = await resolveLk21Url(detail.title, detail.year);

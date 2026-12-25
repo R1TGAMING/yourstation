@@ -1,7 +1,8 @@
 import type { MetadataRoute } from "next";
 import { cacheLife } from "next/cache";
 import { scrapeFilms } from "@/lib/lk21";
-import { scrapeSeries } from "@/lib/moviebox";
+import { scrapeSeries as scrapeMovieBoxSeries } from "@/lib/moviebox";
+import { scrapeSeries as scrapeMoviesTvSeries } from "@/lib/moviestv";
 import { scrapeAnime } from "@/lib/samehadaku";
 import { absoluteUrl } from "@/lib/seo";
 
@@ -9,9 +10,10 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   "use cache";
   cacheLife("hours");
 
-  const [films, series, anime] = await Promise.allSettled([
+  const [films, series, moviesTvSeries, anime] = await Promise.allSettled([
     scrapeFilms(),
-    scrapeSeries(),
+    scrapeMovieBoxSeries(),
+    scrapeMoviesTvSeries(),
     scrapeAnime(),
   ]);
 
@@ -33,14 +35,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
     }
   }
 
-  if (series.status === "fulfilled") {
-    for (const item of series.value) {
-      entries.push({
-        url: absoluteUrl(`/title/${encodeURIComponent(item.slug)}`),
-        changeFrequency: "weekly",
-        priority: 0.8,
-      });
-    }
+  const seriesEntries = [
+    ...(series.status === "fulfilled" ? series.value : []),
+    ...(moviesTvSeries.status === "fulfilled" ? moviesTvSeries.value : []),
+  ];
+  for (const item of seriesEntries) {
+    entries.push({
+      url: absoluteUrl(`/title/${encodeURIComponent(item.slug)}`),
+      changeFrequency: "weekly",
+      priority: 0.8,
+    });
   }
 
   if (anime.status === "fulfilled") {

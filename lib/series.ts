@@ -8,24 +8,26 @@ import {
 
 export type Series = MediaItem;
 
+// Series are sourced from the MoviesTV (TMDB) catalog. MovieBox series remain
+// reachable by slug for detail pages, but its playback is gated upstream.
 export async function fetchSeries(): Promise<Series[]> {
-  return fetchMediaList("/api/series/moviebox", "Gagal mengambil daftar series");
+  return fetchMediaList("/api/series/moviestv", "Gagal mengambil daftar series");
 }
 
 export async function fetchFeaturedSeries(): Promise<Series[]> {
   return fetchMediaList(
-    "/api/series/moviebox/newest",
+    "/api/series/moviestv/newest",
     "Gagal mengambil series unggulan",
   );
 }
 
 export async function fetchPopularSeries(): Promise<Series[]> {
-  return fetchMediaList("/api/series/moviebox/popular", "Gagal mengambil series populer");
+  return fetchMediaList("/api/series/moviestv/popular", "Gagal mengambil series populer");
 }
 
 export async function fetchRecommendedSeries(): Promise<Series[]> {
   return fetchMediaList(
-    "/api/series/moviebox/recommended",
+    "/api/series/moviestv/recommended",
     "Gagal mengambil rekomendasi series",
   );
 }
@@ -36,7 +38,7 @@ export async function searchSeries(
   signal?: AbortSignal,
 ): Promise<{ series: Series[]; page: number; totalPages: number }> {
   const result = await searchMedia(
-    "/api/series/moviebox/search",
+    "/api/series/moviestv/search",
     query,
     page,
     signal,
@@ -53,7 +55,7 @@ export function seriesToTitle(series: Series): Title {
   return mediaToTitle(
     series,
     "SERIES",
-    "Series pilihan dari MovieBox HD.",
-    "MovieBox HD",
+    "Series pilihan dari MoviesTV.",
+    "MoviesTV",
   );
 }

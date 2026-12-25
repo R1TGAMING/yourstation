@@ -28,6 +28,12 @@ export const provider: {
   ],
   series: [
     {
+      name: "MoviesTV",
+      url: "https://moviestv.my/",
+      apiUrl: "https://moviestv.my/api/tmdb.php",
+      provider: "moviestv",
+    },
+    {
       name: "MovieBox HD",
       url: "https://movieboxhd.net/web/tv-series",
       searchUrl: "https://movieboxhd.net/web/search-result",

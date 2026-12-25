@@ -368,6 +368,20 @@ const apiProviders: Record<Category, Record<string, ProviderApi>> = {
     },
   },
   series: {
+    moviestv: {
+      all: moviestv.scrapeSeries,
+      actions: {
+        newest: moviestv.scrapeFeaturedSeries,
+        popular: moviestv.scrapePopularSeries,
+        recommended: moviestv.scrapeRecommendedSeries,
+      },
+      search: async (query, page) => {
+        const result = await moviestv.searchTvSeries(query, page);
+        return searchOutcome(result.series, result.page, result.totalPages);
+      },
+      detail: moviestv.scrapeTvSeriesDetail,
+      detailPattern: SERIES_SLUG,
+    },
     moviebox: {
       all: moviebox.scrapeSeries,
       actions: {
