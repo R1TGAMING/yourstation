@@ -1,6 +1,33 @@
 import type { Category, Title } from "@/lib/catalog";
 import { posterSrc } from "@/lib/poster";
 
+const CLIENT_CACHE_TTL = 60_000;
+const clientCache = new Map<string, { expiresAt: number; value: unknown }>();
+const clientInflight = new Map<string, Promise<unknown>>();
+
+function cachedClient<T>(key: string, load: () => Promise<T>): Promise<T> {
+  if (typeof window === "undefined") return load();
+  const hit = clientCache.get(key);
+  if (hit && hit.expiresAt > Date.now()) {
+    return Promise.resolve(hit.value as T);
+  }
+  const pending = clientInflight.get(key);
+  if (pending) return pending as Promise<T>;
+  const promise = load()
+    .then((value) => {
+      clientCache.set(key, {
+        expiresAt: Date.now() + CLIENT_CACHE_TTL,
+        value,
+      });
+      return value;
+    })
+    .finally(() => {
+      clientInflight.delete(key);
+    });
+  clientInflight.set(key, promise);
+  return promise;
+}
+
 export type MediaItem = {
   title: string;
   slug: string;
@@ -29,12 +56,14 @@ export async function fetchMediaList(
   endpoint: string,
   fallbackMessage: string,
 ): Promise<MediaItem[]> {
-  const response = await fetch(endpoint);
-  const payload = (await response.json()) as ApiResponse<MediaItem[]>;
-  if (!response.ok) {
-    throw new Error(payload.message || fallbackMessage);
-  }
-  return payload.data;
+  return cachedClient(`list:${endpoint}`, async () => {
+    const response = await fetch(endpoint);
+    const payload = (await response.json()) as ApiResponse<MediaItem[]>;
+    if (!response.ok) {
+      throw new Error(payload.message || fallbackMessage);
+    }
+    return payload.data;
+  });
 }
 
 export async function searchMedia(
@@ -44,17 +73,19 @@ export async function searchMedia(
   signal?: AbortSignal,
   fallbackMessage = "Gagal mencari",
 ): Promise<{ items: MediaItem[]; page: number; totalPages: number }> {
-  const params = new URLSearchParams({ q: query, page: String(page) });
-  const response = await fetch(`${endpoint}?${params}`, { signal });
-  const payload = (await response.json()) as ApiResponse<MediaItem[]>;
-  if (!response.ok) {
-    throw new Error(payload.message || fallbackMessage);
-  }
-  return {
-    items: payload.data,
-    page: payload.meta?.page ?? page,
-    totalPages: payload.meta?.totalPages ?? 1,
-  };
+  return cachedClient(`search:${endpoint}:${query}:${page}`, async () => {
+    const params = new URLSearchParams({ q: query, page: String(page) });
+    const response = await fetch(`${endpoint}?${params}`, { signal });
+    const payload = (await response.json()) as ApiResponse<MediaItem[]>;
+    if (!response.ok) {
+      throw new Error(payload.message || fallbackMessage);
+    }
+    return {
+      items: payload.data,
+      page: payload.meta?.page ?? page,
+      totalPages: payload.meta?.totalPages ?? 1,
+    };
+  });
 }
 
 export function mediaToTitle(

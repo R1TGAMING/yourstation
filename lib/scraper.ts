@@ -1,4 +1,5 @@
 import { load } from "cheerio";
+import { cached } from "@/lib/cache";
 import type { Episode, Film, FilmDetail } from "@/lib/film";
 
 export class ProviderHttpError extends Error {
@@ -14,6 +15,7 @@ export class ProviderHttpError extends Error {
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
 const REQUEST_TIMEOUT = 15000;
+const REQUEST_CACHE_TTL = 5 * 60 * 1000;
 
 export function toNumber(value: string): number | null {
   const parsed = Number.parseFloat(value);
@@ -35,15 +37,17 @@ function requestHeaders(referer?: string): HeadersInit {
 }
 
 export async function fetchHtml(url: string, referer?: string): Promise<string> {
-  const response = await fetch(url, {
-    headers: requestHeaders(referer),
-    cache: "no-store",
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT),
+  return cached(`html:${url}:${referer ?? ""}`, REQUEST_CACHE_TTL, async () => {
+    const response = await fetch(url, {
+      headers: requestHeaders(referer),
+      cache: "no-store",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT),
+    });
+    if (!response.ok) {
+      throw new ProviderHttpError(response.status);
+    }
+    return response.text();
   });
-  if (!response.ok) {
-    throw new ProviderHttpError(response.status);
-  }
-  return response.text();
 }
 
 function parseTitles(html: string, baseUrl: string): Film[] {
@@ -137,25 +141,27 @@ export async function scrapeRecommendation(
   providerUrl: string,
   rtype?: string,
 ): Promise<Film[]> {
-  const pageHtml = await fetchHtml(providerUrl);
-  const fields = filterFields(pageHtml);
-  if (rtype) fields.set("rtype", rtype);
-  const ajaxUrl = new URL("/ajax/filter-recommendation", providerUrl);
-  const response = await fetch(ajaxUrl, {
-    method: "POST",
-    headers: {
-      ...requestHeaders(providerUrl),
-      "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
-      "X-Requested-With": "XMLHttpRequest",
-    },
-    body: fields,
-    cache: "no-store",
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT),
+  return cached(`recommendation:${providerUrl}:${rtype ?? ""}`, REQUEST_CACHE_TTL, async () => {
+    const pageHtml = await fetchHtml(providerUrl);
+    const fields = filterFields(pageHtml);
+    if (rtype) fields.set("rtype", rtype);
+    const ajaxUrl = new URL("/ajax/filter-recommendation", providerUrl);
+    const response = await fetch(ajaxUrl, {
+      method: "POST",
+      headers: {
+        ...requestHeaders(providerUrl),
+        "Content-Type": "application/x-www-form-urlencoded; charset=UTF-8",
+        "X-Requested-With": "XMLHttpRequest",
+      },
+      body: fields,
+      cache: "no-store",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT),
+    });
+    if (!response.ok) {
+      throw new Error(`Endpoint rekomendasi membalas HTTP ${response.status}`);
+    }
+    return parseTitles(await response.text(), ajaxUrl.origin);
   });
-  if (!response.ok) {
-    throw new Error(`Endpoint rekomendasi membalas HTTP ${response.status}`);
-  }
-  return parseTitles(await response.text(), ajaxUrl.origin);
 }
 
 type SearchPayloadItem = {
@@ -198,91 +204,97 @@ export async function scrapeSearch(
   const trimmed = query.trim();
   if (!trimmed) return { films: [], page: 1, totalPages: 0 };
 
-  const pageUrl = new URL(searchPageUrl);
-  pageUrl.searchParams.set("s", trimmed);
-  const pageHtml = await fetchHtml(pageUrl.href);
-  const $ = load(pageHtml);
-  const searchBase = text($("body").attr("data-search_url"));
-  const thumbnailBase = text($("body").attr("data-thumbnail_url"));
-  if (!searchBase) {
-    throw new Error("Konfigurasi pencarian provider tidak ditemukan");
-  }
-
-  const apiUrl = new URL("search.php", searchBase);
-  apiUrl.searchParams.set("s", trimmed);
-  apiUrl.searchParams.set("page", String(page));
-
-  const response = await fetch(apiUrl, {
-    headers: {
-      ...requestHeaders(pageUrl.href),
-      Accept: "application/json, text/javascript, */*; q=0.01",
-      "X-Requested-With": "XMLHttpRequest",
-    },
-    cache: "no-store",
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT),
-  });
-  if (!response.ok) {
-    throw new Error(`Pencarian provider membalas HTTP ${response.status}`);
-  }
-
-  const payload = (await response.json()) as SearchPayload;
-  if (typeof payload.error === "string" && payload.error.trim()) {
-    throw new Error(payload.error.trim());
-  }
-
-  const items = Array.isArray(payload.data)
-    ? payload.data
-    : Array.isArray(payload.items)
-      ? payload.items
-      : [];
-  const origin = pageUrl.origin;
-  const base = thumbnailBase || origin;
-
-  const films: Film[] = items.flatMap((item) => {
-    if (typeFilter && text(item.type) !== typeFilter) return [];
-    const rawTitle = text(item.title);
-    const slug = text(item.slug);
-    if (!rawTitle || !slug) return [];
-
-    const title = cleanSearchTitle(rawTitle);
-    if (!title) return [];
-
-    const posterPath = text(item.poster);
-    let poster = "";
-    if (posterPath) {
-      try {
-        poster = new URL(posterPath, base).href;
-      } catch {
-        poster = "";
+  return cached(
+    `search:${searchPageUrl}:${trimmed}:${page}:${typeFilter ?? ""}`,
+    REQUEST_CACHE_TTL,
+    async () => {
+      const pageUrl = new URL(searchPageUrl);
+      pageUrl.searchParams.set("s", trimmed);
+      const pageHtml = await fetchHtml(pageUrl.href);
+      const $ = load(pageHtml);
+      const searchBase = text($("body").attr("data-search_url"));
+      const thumbnailBase = text($("body").attr("data-thumbnail_url"));
+      if (!searchBase) {
+        throw new Error("Konfigurasi pencarian provider tidak ditemukan");
       }
-    }
 
-    const runtime = text(item.runtime);
-    const season = toNullableNumber(item.season);
-    return [
-      {
-        title,
-        slug,
-        url: new URL(`/${slug.replace(/^\/+/, "")}`, origin).href,
-        poster,
-        rating: toNullableNumber(item.rating),
-        year: toNullableNumber(item.year),
-        quality: text(item.quality),
-        duration: runtime || (season ? `S.${season}` : ""),
-        genres: [],
-      },
-    ];
-  });
+      const apiUrl = new URL("search.php", searchBase);
+      apiUrl.searchParams.set("s", trimmed);
+      apiUrl.searchParams.set("page", String(page));
 
-  // Provider totalPages counts mixed movie+series results, so a filtered
-  // series page can be empty near the end. Computing the true series page
-  // count would require crawling every provider page; keep the contract.
-  const totalPages = Math.max(
-    1,
-    Number(payload.totalPages ?? payload.total_pages ?? 1) || 1,
+      const response = await fetch(apiUrl, {
+        headers: {
+          ...requestHeaders(pageUrl.href),
+          Accept: "application/json, text/javascript, */*; q=0.01",
+          "X-Requested-With": "XMLHttpRequest",
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(REQUEST_TIMEOUT),
+      });
+      if (!response.ok) {
+        throw new Error(`Pencarian provider membalas HTTP ${response.status}`);
+      }
+
+      const payload = (await response.json()) as SearchPayload;
+      if (typeof payload.error === "string" && payload.error.trim()) {
+        throw new Error(payload.error.trim());
+      }
+
+      const items = Array.isArray(payload.data)
+        ? payload.data
+        : Array.isArray(payload.items)
+          ? payload.items
+          : [];
+      const origin = pageUrl.origin;
+      const base = thumbnailBase || origin;
+
+      const films: Film[] = items.flatMap((item) => {
+        if (typeFilter && text(item.type) !== typeFilter) return [];
+        const rawTitle = text(item.title);
+        const slug = text(item.slug);
+        if (!rawTitle || !slug) return [];
+
+        const title = cleanSearchTitle(rawTitle);
+        if (!title) return [];
+
+        const posterPath = text(item.poster);
+        let poster = "";
+        if (posterPath) {
+          try {
+            poster = new URL(posterPath, base).href;
+          } catch {
+            poster = "";
+          }
+        }
+
+        const runtime = text(item.runtime);
+        const season = toNullableNumber(item.season);
+        return [
+          {
+            title,
+            slug,
+            url: new URL(`/${slug.replace(/^\/+/, "")}`, origin).href,
+            poster,
+            rating: toNullableNumber(item.rating),
+            year: toNullableNumber(item.year),
+            quality: text(item.quality),
+            duration: runtime || (season ? `S.${season}` : ""),
+            genres: [],
+          },
+        ];
+      });
+
+      // Provider totalPages counts mixed movie+series results, so a filtered
+      // series page can be empty near the end. Computing the true series page
+      // count would require crawling every provider page; keep the contract.
+      const totalPages = Math.max(
+        1,
+        Number(payload.totalPages ?? payload.total_pages ?? 1) || 1,
+      );
+
+      return { films, page, totalPages };
+    },
   );
-
-  return { films, page, totalPages };
 }
 
 type LdMovie = {

@@ -1,3 +1,4 @@
+import { cached } from "@/lib/cache";
 import { provider } from "@/lib/provider";
 import type { Film, FilmDetail } from "@/lib/film";
 import { ProviderHttpError } from "@/lib/scraper";
@@ -28,6 +29,7 @@ function resolveStreamServers(id: string) {
 const USER_AGENT =
   "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0 Safari/537.36";
 const REQUEST_TIMEOUT = 15000;
+const REQUEST_CACHE_TTL = 5 * 60 * 1000;
 
 type TmdbItem = {
   id?: unknown;
@@ -68,21 +70,23 @@ function providerApiUrl(): string {
 }
 
 async function api<T>(endpoint: string): Promise<T> {
-  const url = new URL(providerApiUrl());
-  url.searchParams.set("endpoint", endpoint);
-  const response = await fetch(url, {
-    headers: {
-      "User-Agent": USER_AGENT,
-      Referer: "https://moviestv.my/",
-      Accept: "application/json, text/plain, */*",
-    },
-    cache: "no-store",
-    signal: AbortSignal.timeout(REQUEST_TIMEOUT),
+  return cached(`moviestv:${endpoint}`, REQUEST_CACHE_TTL, async () => {
+    const url = new URL(providerApiUrl());
+    url.searchParams.set("endpoint", endpoint);
+    const response = await fetch(url, {
+      headers: {
+        "User-Agent": USER_AGENT,
+        Referer: "https://moviestv.my/",
+        Accept: "application/json, text/plain, */*",
+      },
+      cache: "no-store",
+      signal: AbortSignal.timeout(REQUEST_TIMEOUT),
+    });
+    if (!response.ok) {
+      throw new ProviderHttpError(response.status);
+    }
+    return (await response.json()) as T;
   });
-  if (!response.ok) {
-    throw new ProviderHttpError(response.status);
-  }
-  return (await response.json()) as T;
 }
 
 function text(value: unknown): string {

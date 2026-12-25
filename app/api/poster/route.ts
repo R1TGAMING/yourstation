@@ -1,3 +1,4 @@
+import { matchEdgeCache, putEdgeCache } from "@/lib/edge-cache";
 import { isAllowedPosterHost } from "@/lib/poster";
 
 const MAX_BYTES = 12 * 1024 * 1024;
@@ -34,6 +35,13 @@ function fail(status: number, message: string): Response {
   });
 }
 
+async function cachePoster(request: Request, response: Response): Promise<Response> {
+  if (response.status === 200) {
+    await putEdgeCache(request, response.clone());
+  }
+  return response;
+}
+
 export async function GET(request: Request): Promise<Response> {
   const rawUrl = new URL(request.url).searchParams.get("url");
   if (!rawUrl) return fail(400, "Parameter url wajib diisi");
@@ -50,6 +58,9 @@ export async function GET(request: Request): Promise<Response> {
   ) {
     return fail(400, "Host poster tidak diizinkan");
   }
+
+  const cached = await matchEdgeCache(request);
+  if (cached) return cached;
 
   try {
     const upstream = await fetch(source.href, {
@@ -80,9 +91,12 @@ export async function GET(request: Request): Promise<Response> {
           const result = await images
             .input(body)
             .output({ format: "image/webp", quality: 80 });
-          return result.response({
-            headers: { "Cache-Control": CACHE_CONTROL },
-          });
+          return cachePoster(
+            request,
+            result.response({
+              headers: { "Cache-Control": CACHE_CONTROL },
+            }),
+          );
         }
       } catch (error) {
         console.warn(
@@ -92,13 +106,16 @@ export async function GET(request: Request): Promise<Response> {
       }
     }
 
-    return new Response(bytes, {
-      headers: {
-        "Content-Type": contentType,
-        "Content-Length": String(bytes.byteLength),
-        "Cache-Control": CACHE_CONTROL,
-      },
-    });
+    return cachePoster(
+      request,
+      new Response(bytes, {
+        headers: {
+          "Content-Type": contentType,
+          "Content-Length": String(bytes.byteLength),
+          "Cache-Control": CACHE_CONTROL,
+        },
+      }),
+    );
   } catch (error) {
     console.error("Gagal mengambil poster:", error);
     return fail(502, "Gagal mengambil poster");

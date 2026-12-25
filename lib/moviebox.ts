@@ -1,3 +1,4 @@
+import { cached } from "@/lib/cache";
 import type { Film, FilmDetail, Episode } from "@/lib/film";
 import { ProviderHttpError } from "@/lib/scraper";
 
@@ -8,6 +9,7 @@ const USER_AGENT =
 
 export const MOVIEBOX_USER_AGENT = USER_AGENT;
 const REQUEST_TIMEOUT = 15000;
+const REQUEST_CACHE_TTL = 5 * 60 * 1000;
 const TOKEN_TTL = 30 * 60 * 1000;
 const PLAY_CACHE_TTL = 60 * 1000;
 const SERIES_SUBJECT_TYPE = 2;
@@ -267,7 +269,21 @@ function requiresFetchUrlHeader(path: string): boolean {
   );
 }
 
-async function api<T>(
+function api<T>(
+  path: string,
+  options: RequestInit = {},
+  retry = true,
+): Promise<T> {
+  const method = options.method ?? "GET";
+  const body = typeof options.body === "string" ? options.body : "";
+  return cached(
+    `moviebox:${method}:${path}:${body}`,
+    REQUEST_CACHE_TTL,
+    () => apiRequest<T>(path, options, retry),
+  );
+}
+
+async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
   retry = true,
@@ -295,7 +311,7 @@ async function api<T>(
   if (response.status === 401 || payload.code === 401) {
     if (retry) {
       tokenCache = null;
-      return api<T>(path, options, false);
+      return apiRequest<T>(path, options, false);
     }
     throw new ProviderHttpError(401);
   }
