@@ -8,7 +8,7 @@ export function SiteFooter() {
             •
           </span>
           <span className="font-body text-body-sm text-on-surface-muted">
-            Agregator Katalog Film, Series &amp; Anime Indonesia
+            Temukan film, series &amp; anime terbaru di satu tempat
           </span>
         </div>
         <span className="font-body text-body-sm text-on-surface-muted">

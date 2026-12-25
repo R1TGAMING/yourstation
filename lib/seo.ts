@@ -4,9 +4,9 @@ export const SITE_URL = "https://www.yourstation.web.id";
 export const SITE_HOST = "www.yourstation.web.id";
 export const SITE_NAME = "YourStation";
 export const SITE_TITLE =
-  "YourStation — Agregator Film, Series & Anime Indonesia";
+  "YourStation — Temukan Film, Series & Anime Terbaru";
 export const SITE_DESCRIPTION =
-  "Cari film, series, dan anime terbaru lengkap dengan sinopsis, rating, genre, dan platform resmi tempat menontonnya di Indonesia. Tanpa login.";
+  "Mau nonton apa hari ini? Jelajahi film, series, dan anime terbaru di YourStation. Cek sinopsis, rating, genre, dan platform resminya. Tanpa login.";
 export const SITE_KEYWORDS = [
   "film Indonesia",
   "nonton film",
