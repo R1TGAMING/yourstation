@@ -5,13 +5,20 @@ const CLIENT_CACHE_TTL = 60_000;
 const clientCache = new Map<string, { expiresAt: number; value: unknown }>();
 const clientInflight = new Map<string, Promise<unknown>>();
 
-function cachedClient<T>(key: string, load: () => Promise<T>): Promise<T> {
+function cachedClient<T>(
+  key: string,
+  load: () => Promise<T>,
+  signal?: AbortSignal,
+): Promise<T> {
   if (typeof window === "undefined") return load();
   const hit = clientCache.get(key);
   if (hit && hit.expiresAt > Date.now()) {
     return Promise.resolve(hit.value as T);
   }
-  const pending = clientInflight.get(key);
+  // Abortable callers must not share an in-flight promise: when the first
+  // caller aborts (React Strict Mode remount, fast typing), reusing its
+  // promise rejects the second caller with "signal is aborted without reason".
+  const pending = signal ? undefined : clientInflight.get(key);
   if (pending) return pending as Promise<T>;
   const promise = load()
     .then((value) => {
@@ -22,9 +29,9 @@ function cachedClient<T>(key: string, load: () => Promise<T>): Promise<T> {
       return value;
     })
     .finally(() => {
-      clientInflight.delete(key);
+      if (clientInflight.get(key) === promise) clientInflight.delete(key);
     });
-  clientInflight.set(key, promise);
+  if (!signal) clientInflight.set(key, promise);
   return promise;
 }
 
@@ -73,19 +80,23 @@ export async function searchMedia(
   signal?: AbortSignal,
   fallbackMessage = "Gagal mencari",
 ): Promise<{ items: MediaItem[]; page: number; totalPages: number }> {
-  return cachedClient(`search:${endpoint}:${query}:${page}`, async () => {
-    const params = new URLSearchParams({ q: query, page: String(page) });
-    const response = await fetch(`${endpoint}?${params}`, { signal });
-    const payload = (await response.json()) as ApiResponse<MediaItem[]>;
-    if (!response.ok) {
-      throw new Error(payload.message || fallbackMessage);
-    }
-    return {
-      items: payload.data,
-      page: payload.meta?.page ?? page,
-      totalPages: payload.meta?.totalPages ?? 1,
-    };
-  });
+  return cachedClient(
+    `search:${endpoint}:${query}:${page}`,
+    async () => {
+      const params = new URLSearchParams({ q: query, page: String(page) });
+      const response = await fetch(`${endpoint}?${params}`, { signal });
+      const payload = (await response.json()) as ApiResponse<MediaItem[]>;
+      if (!response.ok) {
+        throw new Error(payload.message || fallbackMessage);
+      }
+      return {
+        items: payload.data,
+        page: payload.meta?.page ?? page,
+        totalPages: payload.meta?.totalPages ?? 1,
+      };
+    },
+    signal,
+  );
 }
 
 export function mediaToTitle(

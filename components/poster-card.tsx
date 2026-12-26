@@ -2,7 +2,7 @@ import Image from "next/image";
 import Link from "next/link";
 import type { Title } from "@/lib/catalog";
 import { animeDetailPath } from "@/lib/anime";
-import { categoryBadgeClass, platformLabel } from "@/lib/ui";
+import { categoryBadgeClass, platformLabel, platformLabelClass } from "@/lib/ui";
 
 type PosterCardProps = {
   item: Title;
@@ -26,7 +26,9 @@ export function PosterCard({ item }: PosterCardProps) {
           {item.category}
         </span>
         <div className="absolute inset-x-0 bottom-0 flex justify-center bg-linear-to-t from-surface via-surface/80 to-transparent px-2 pb-2 pt-6">
-          <span className="whitespace-nowrap rounded border border-border-subtle bg-surface-elevated/90 px-2 py-0.5 font-label text-label-sm text-on-surface">
+          <span
+            className={`whitespace-nowrap rounded border border-border-subtle bg-surface-elevated/90 px-2 py-0.5 font-label text-label-sm ${platformLabelClass(item)}`}
+          >
             {platformLabel(item)}
           </span>
         </div>
