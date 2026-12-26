@@ -40,22 +40,67 @@ export async function fetchSeries(): Promise<Series[]> {
   ];
 }
 
-export async function fetchFeaturedSeries(): Promise<Series[]> {
-  return fetchMediaList(
-    "/api/series/moviestv/newest",
-    "Gagal mengambil series unggulan",
+// Landing shelves lead with MovieBox and keep a small MoviesTV tail so the
+// catalog still spans both providers without looking like a mixed bag.
+const SHELF_TOTAL = 14;
+const SHELF_MOVIEBOX_COUNT = 10;
+
+function titleKey(title: string): string {
+  return title
+    .toLowerCase()
+    .replace(/\[[^\]]*\]/g, "")
+    .replace(/\bs\d+(?:-s\d+)?\b/g, "")
+    .replace(/[^a-z0-9]+/g, " ")
+    .trim();
+}
+
+async function fetchSeriesShelf(
+  action: "newest" | "popular" | "recommended",
+  fallbackMessage: string,
+): Promise<Series[]> {
+  const [boxResult, tvResult] = await Promise.allSettled([
+    fetchMediaList(`/api/series/moviebox/${action}`, fallbackMessage),
+    fetchMediaList(`/api/series/moviestv/${action}`, fallbackMessage),
+  ]);
+  if (boxResult.status === "rejected" && tvResult.status === "rejected") {
+    throw boxResult.reason;
+  }
+  if (boxResult.status === "rejected") {
+    return tvResult.status === "fulfilled"
+      ? tagSeries(tvResult.value, "moviestv").slice(0, SHELF_TOTAL)
+      : [];
+  }
+  if (tvResult.status === "rejected") {
+    return tagSeries(boxResult.value, "moviebox").slice(0, SHELF_TOTAL);
+  }
+  const box = tagSeries(boxResult.value, "moviebox").slice(
+    0,
+    SHELF_MOVIEBOX_COUNT,
   );
+  // Skip MoviesTV entries whose title is already on the shelf from MovieBox
+  // (e.g. "Wednesday" from both providers) so the tail adds variety, not dupes.
+  const seenTitles = new Set(box.map((item) => titleKey(item.title)));
+  const tv: Series[] = [];
+  for (const item of tagSeries(tvResult.value, "moviestv")) {
+    if (tv.length >= SHELF_TOTAL - SHELF_MOVIEBOX_COUNT) break;
+    const key = titleKey(item.title);
+    if (!key || seenTitles.has(key)) continue;
+    seenTitles.add(key);
+    tv.push(item);
+  }
+  return [...box, ...tv];
+}
+
+export async function fetchFeaturedSeries(): Promise<Series[]> {
+  return fetchSeriesShelf("newest", "Gagal mengambil series unggulan");
 }
 
 export async function fetchPopularSeries(): Promise<Series[]> {
-  return fetchMediaList("/api/series/moviestv/popular", "Gagal mengambil series populer");
+  return fetchSeriesShelf("popular", "Gagal mengambil series populer");
 }
 
 export async function fetchRecommendedSeries(): Promise<Series[]> {
-  return fetchMediaList(
-    "/api/series/moviestv/recommended",
-    "Gagal mengambil rekomendasi series",
-  );
+  return fetchSeriesShelf("recommended", "Gagal mengambil rekomendasi series");
 }
 
 export async function searchSeries(
