@@ -17,6 +17,15 @@ const SERIES_SUBJECT_TYPE = 2;
 
 type MbCover = { url?: unknown } | string | null;
 
+type MbDub = {
+  subjectId?: unknown;
+  detailPath?: unknown;
+  lanName?: unknown;
+  lanCode?: unknown;
+  original?: unknown;
+  type?: unknown;
+};
+
 type MbItem = {
   subjectId?: unknown;
   subjectType?: unknown;
@@ -31,6 +40,7 @@ type MbItem = {
   imdbRatingCount?: unknown;
   detailPath?: unknown;
   isPornographic?: unknown;
+  dubs?: MbDub[];
   updateInfo?: { maxEp?: unknown; maxSe?: unknown } | null;
 };
 
@@ -106,6 +116,7 @@ export type MovieBoxCaption = {
 
 export type MovieBoxSeriesStream = {
   subjectId: string;
+  streamDetailPath: string;
   detail: FilmDetail;
   season: number;
   episode: number;
@@ -337,6 +348,13 @@ async function ensureToken(force = false): Promise<string> {
   return token;
 }
 
+// The MovieBox web player monkey-patches window.fetch and adds a set of
+// "anti-bot" headers. The upstream preview gate checks them: without the
+// non-breaking-space-terminated x-fetch-thief value it serves a ~20s promo
+// clip (empty resolution) instead of the episode. Keep these byte-exact.
+const FETCH_THIEF = "everyday\u00a0";
+const FETCH_URL = "h5sec\u00a0";
+
 function requiresFetchUrlHeader(path: string): boolean {
   return (
     path.startsWith("/wefeed-h5api-bff/detail") ||
@@ -370,7 +388,12 @@ async function apiRequest<T>(
     headers: baseHeaders({
       Authorization: `Bearer ${token}`,
       Cookie: `token=${token}`,
-      ...(requiresFetchUrlHeader(path) ? { "x-fetc-url": "h5sec\xa0" } : {}),
+      ...(requiresFetchUrlHeader(path)
+        ? {
+            "x-fetc-url": FETCH_URL,
+            "x-fetch-thief": FETCH_THIEF,
+          }
+        : {}),
       ...(options.headers as Record<string, string> | undefined),
     }),
     cache: "no-store",
@@ -517,9 +540,19 @@ function buildEpisodes(slug: string, seasons: MbSeason[]): Episode[] {
   });
 }
 
+type MovieBoxSibling = {
+  subjectId: string;
+  detailPath: string;
+  original: boolean;
+};
+
 async function fetchSeriesDetailBundle(
   slug: string,
-): Promise<{ subjectId: string; detail: FilmDetail }> {
+): Promise<{
+  subjectId: string;
+  detail: FilmDetail;
+  siblings: MovieBoxSibling[];
+}> {
   const data = await api<{
     subject?: MbItem;
     resource?: { seasons?: MbSeason[] };
@@ -595,7 +628,31 @@ async function fetchSeriesDetailBundle(
     recommendations,
   };
 
-  return { subjectId, detail };
+  // MovieBox groups alternate uploads (original audio, dubs, subs) as "dubs".
+  // The original upload usually carries the full encode ladder, so keep it as
+  // a fallback source when the selected upload cannot be streamed.
+  const seenSiblings = new Set<string>([subjectId]);
+  const siblings: MovieBoxSibling[] = [];
+  for (const dub of Array.isArray(subject.dubs) ? subject.dubs : []) {
+    const siblingId = text(dub.subjectId);
+    const siblingPath = text(dub.detailPath);
+    if (
+      !/^\d+$/.test(siblingId) ||
+      !/^[A-Za-z0-9-]+$/.test(siblingPath) ||
+      seenSiblings.has(siblingId)
+    ) {
+      continue;
+    }
+    seenSiblings.add(siblingId);
+    siblings.push({
+      subjectId: siblingId,
+      detailPath: siblingPath,
+      original: dub.original === true,
+    });
+  }
+  siblings.sort((a, b) => Number(b.original) - Number(a.original));
+
+  return { subjectId, detail, siblings };
 }
 
 export async function scrapeMovieBoxSeriesDetail(
@@ -609,13 +666,17 @@ function refererFor(detailPath: string): string {
   return `${BASE_URL}/movies/${detailPath}`;
 }
 
-// MovieBox serves play-only MP4 streams from bcdnxw, which rejects Cloudflare
-// Worker egress with HTTP 427. Download streams and the DASH CDN stay reachable.
-const BLOCKED_PLAY_HOSTS = new Set(["bcdnxw.hakunaymatata.com"]);
+// MovieBox serves the play-only MP4 ladder from bcdnxw, which rejects
+// Cloudflare Worker egress with HTTP 427 (host + Cloudflare IP WAF rule). The
+// download CDN (bcdnw) and the DASH CDN (sbcdnw) stay reachable from Workers,
+// and both are reachable from regular networks too. Only drop bcdnxw when
+// running on Cloudflare so local/dev playback keeps the full ladder.
+const CLOUDFLARE_BLOCKED_PLAY_HOSTS = new Set(["bcdnxw.hakunaymatata.com"]);
 
-function isReachablePlayUrl(url: string): boolean {
+function isPlayUrlReachable(url: string): boolean {
+  if (!isCloudflareWorker()) return true;
   try {
-    return !BLOCKED_PLAY_HOSTS.has(new URL(url).hostname);
+    return !CLOUDFLARE_BLOCKED_PLAY_HOSTS.has(new URL(url).hostname);
   } catch {
     return false;
   }
@@ -672,7 +733,7 @@ async function fetchPlayBundle(
       .filter((stream) => !isPromoStream(stream))
       .flatMap((stream): MovieBoxStream[] => {
         const url = text(stream.url);
-        if (!url) return [];
+        if (!url || !isPlayUrlReachable(url)) return [];
         const rawResolution = stream.resolutions ?? stream.resolution;
         const resolution =
           (typeof rawResolution === "number"
@@ -691,7 +752,9 @@ async function fetchPlayBundle(
 
   const downloadStreams = toStreams(downloadData.downloads);
   const playStreams = toStreams(playData.streams);
-  const dashRaw = (playData.dash ?? []).find((item) => text(item.url));
+  const dashRaw = (playData.dash ?? []).find(
+    (item) => text(item.url) && isPlayUrlReachable(text(item.url)),
+  );
   const dash: MovieBoxDash | null = dashRaw
     ? {
         url: text(dashRaw.url),
@@ -712,9 +775,7 @@ async function fetchPlayBundle(
     streams.push(stream);
   };
   downloadStreams.forEach(add);
-  playStreams
-    .filter((stream) => isReachablePlayUrl(stream.url))
-    .forEach(add);
+  playStreams.forEach(add);
   if (dash && dashRaw) {
     for (const resolution of dash.resolutions) {
       add({
@@ -809,12 +870,65 @@ export async function findMovieBoxCaption(
   return captions.find((caption) => caption.lan === lang) ?? null;
 }
 
+function bundleRank(bundle: PlayBundle): number {
+  const hasMp4 = bundle.streams.some((stream) => stream.source === "mp4");
+  if (isCloudflareWorker()) {
+    // On Workers the bcdnxw MP4 ladder is blocked, so H.264 MP4 (download CDN)
+    // is the most compatible source. DASH (HEVC) is the last resort.
+    if (hasMp4) return 2;
+    return bundle.streams.length > 0 ? 1 : 0;
+  }
+  return bundle.streams.length > 0 ? 2 : 0;
+}
+
+async function selectPlayBundle(
+  subjectId: string,
+  detailPath: string,
+  siblings: MovieBoxSibling[],
+  season: number,
+  episode: number,
+): Promise<{ subjectId: string; detailPath: string; bundle: PlayBundle }> {
+  const primary = await fetchPlayBundle(subjectId, detailPath, season, episode);
+  let chosen = { subjectId, detailPath, bundle: primary };
+  let bestRank = bundleRank(primary);
+  const wantsBetter = isCloudflareWorker() ? bestRank < 2 : bestRank === 0;
+  if (!wantsBetter) return chosen;
+
+  // The selected upload has no usable stream for this episode (missing,
+  // VIP-locked, or blocked from Workers). Try the sibling uploads MovieBox
+  // exposes for the same title, preferring the original audio upload.
+  for (const sibling of siblings) {
+    let candidate: PlayBundle;
+    try {
+      candidate = await fetchPlayBundle(
+        sibling.subjectId,
+        sibling.detailPath,
+        season,
+        episode,
+      );
+    } catch {
+      continue;
+    }
+    const rank = bundleRank(candidate);
+    if (rank > bestRank) {
+      bestRank = rank;
+      chosen = {
+        subjectId: sibling.subjectId,
+        detailPath: sibling.detailPath,
+        bundle: candidate,
+      };
+      if (rank === 2) break;
+    }
+  }
+  return chosen;
+}
+
 export async function getMovieBoxSeriesStream(
   slug: string,
   requestedSeason?: number,
   requestedEpisode?: number,
 ): Promise<MovieBoxSeriesStream> {
-  const { subjectId, detail } = await fetchSeriesDetailBundle(slug);
+  const { subjectId, detail, siblings } = await fetchSeriesDetailBundle(slug);
   const target =
     detail.episodes.find(
       (item) =>
@@ -827,19 +941,20 @@ export async function getMovieBoxSeriesStream(
   const season = target.season;
   const episode = target.number;
 
-  const bundle = await fetchPlayBundle(
+  const chosen = await selectPlayBundle(
     subjectId,
     detail.slug,
+    siblings,
     season,
     episode,
   );
-  const streams = bundle.streams;
+  const streams = chosen.bundle.streams;
   const captions = await fetchCaptionList(
-    subjectId,
-    detail.slug,
+    chosen.subjectId,
+    chosen.detailPath,
     season,
     episode,
-    bundle.captionSource,
+    chosen.bundle.captionSource,
   )
     .then((list) => {
       const preferred = list.filter((caption) =>
@@ -854,7 +969,8 @@ export async function getMovieBoxSeriesStream(
     .catch(() => []);
 
   return {
-    subjectId,
+    subjectId: chosen.subjectId,
+    streamDetailPath: chosen.detailPath,
     detail,
     season,
     episode,

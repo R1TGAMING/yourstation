@@ -382,13 +382,16 @@ async function MovieBoxSeriesStreamContent({
     throw error;
   }
 
-  const { detail, season, episode, subjectId } = data;
+  const { detail, season, episode, subjectId, streamDetailPath } = data;
   const sortedStreams: MovieBoxStream[] = [...data.streams].sort(
     (a, b) => Number(b.resolution) - Number(a.resolution),
   );
   const requestedQuality = firstValue(params.quality);
+  // Prefer the H.264 MP4 ladder over HEVC DASH for the default quality: DASH
+  // only plays where the browser can decode HEVC, MP4 plays everywhere.
   const activeStream =
     sortedStreams.find((stream) => stream.resolution === requestedQuality) ??
+    sortedStreams.find((stream) => stream.source === "mp4") ??
     sortedStreams[0];
 
   const episodes = [...detail.episodes].sort(
@@ -416,10 +419,10 @@ async function MovieBoxSeriesStreamContent({
 
   const streamSrc = activeStream
     ? activeStream.source === "dash"
-      ? `/api/series/moviebox/dash/${encodeURIComponent(subjectId)}/${encodeURIComponent(detail.slug)}/${season}/${episode}/${activeStream.resolution}/index_web.mpd`
+      ? `/api/series/moviebox/dash/${encodeURIComponent(subjectId)}/${encodeURIComponent(streamDetailPath)}/${season}/${episode}/${activeStream.resolution}/index_web.mpd`
       : `/api/series/moviebox/stream?${new URLSearchParams({
           subjectId,
-          detailPath: detail.slug,
+          detailPath: streamDetailPath,
           se: String(season),
           ep: String(episode),
           res: activeStream.resolution,
@@ -435,7 +438,7 @@ async function MovieBoxSeriesStreamContent({
       default={index === 0}
       src={`/api/series/moviebox/caption?${new URLSearchParams({
         subjectId,
-        detailPath: detail.slug,
+        detailPath: streamDetailPath,
         se: String(season),
         ep: String(episode),
         lang: caption.lan,
